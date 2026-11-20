@@ -25,6 +25,9 @@
       padding: 10px 18px; font-size: 16px; font-weight: 600; cursor: pointer; }
     body.connected #bar button { display: none; }
     #stage.fade img, #stage.fade video { animation: fade .4s ease; }
+    /* Soft fade out, then "Scan a tag…" fades back in */
+    #stage { transition: opacity 1s ease; }
+    #stage.fading { opacity: 0; }
     @keyframes fade { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
   </style>
 </head>
@@ -52,14 +55,35 @@
     const statusEl = document.getElementById('status');
     const stage = document.getElementById('stage');
 
-    // When a video has played once, go back to the waiting screen
-    video.addEventListener('ended', () => {
+    // How long an animal without a video stays on screen
+    const SHOW_SECONDS = 10;
+    const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
+    let idleTimer = null;
+    let fadeTimer = null;
+
+    // Fade the current animal out, then fade "Scan a tag…" in
+    function resetToIdle() {
+      clearTimeout(idleTimer);
+      clearTimeout(fadeTimer);
+      stage.classList.add('fading');
+      fadeTimer = setTimeout(() => {
+        showIdle();
+        stage.classList.remove('fading');
+      }, FADE_MS);
+    }
+
+    function showIdle() {
+      img.style.display = 'none';
+      video.pause();
       video.style.display = 'none';
       video.removeAttribute('src');
       video.load();
       document.body.classList.remove('has-media');
       nameEl.textContent = 'Scan a tag…';
-    });
+    }
+
+    // A video plays once, then back to the waiting screen
+    video.addEventListener('ended', resetToIdle);
 
     function slug(text) {
       return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -94,9 +118,15 @@
     async function showAnimal(text) {
       if (!slug(text)) return;
       const id = ++current;
-      nameEl.textContent = text;
       const media = await findMedia(text);
       if (id !== current) return; // a newer tag was scanned meanwhile
+      clearTimeout(idleTimer);
+      clearTimeout(fadeTimer);       // a new scan cancels a fade-out in progress
+      stage.classList.remove('fading');
+      // No video: go back to the waiting screen after SHOW_SECONDS
+      if (!media || media.kind !== 'video') {
+        idleTimer = setTimeout(resetToIdle, SHOW_SECONDS * 1000);
+      }
 
       document.body.classList.remove('has-media');
       img.style.display = 'none';
@@ -104,6 +134,7 @@
       video.style.display = 'none';
 
       if (!media) {
+        nameEl.textContent = text; // only show the name when there's no image/video
         console.warn(`No file found for "${text}" — add ${FOLDER}/${text.trim()}.png or .mp4`);
         return;
       }
