@@ -60,6 +60,7 @@
     const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
     let idleTimer = null;
     let fadeTimer = null;
+    let busy = false; // true while an animal is on screen (until "Scan a tag…" is back)
 
     // Fade the current animal out, then fade "Scan a tag…" in
     function resetToIdle() {
@@ -69,6 +70,7 @@
       fadeTimer = setTimeout(() => {
         showIdle();
         stage.classList.remove('fading');
+        busy = false; // ready for the next tag
       }, FADE_MS);
     }
 
@@ -84,6 +86,8 @@
 
     // A video plays once, then back to the waiting screen
     video.addEventListener('ended', resetToIdle);
+    // If a video can't play, don't get stuck: go back to the waiting screen
+    video.addEventListener('error', () => { if (video.getAttribute('src')) resetToIdle(); });
 
     function slug(text) {
       return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -114,15 +118,15 @@
       return null;
     }
 
-    let current = 0;
     async function showAnimal(text) {
       if (!slug(text)) return;
-      const id = ++current;
+      if (busy) {
+        console.log(`Ignored "${text}" — still showing the previous animal`);
+        return;
+      }
+      busy = true;
       const media = await findMedia(text);
-      if (id !== current) return; // a newer tag was scanned meanwhile
       clearTimeout(idleTimer);
-      clearTimeout(fadeTimer);       // a new scan cancels a fade-out in progress
-      stage.classList.remove('fading');
       // No video: go back to the waiting screen after SHOW_SECONDS
       if (!media || media.kind !== 'video') {
         idleTimer = setTimeout(resetToIdle, SHOW_SECONDS * 1000);
