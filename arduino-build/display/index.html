@@ -31,7 +31,7 @@
 <body>
   <div id="stage">
     <img id="animal" alt="">
-    <video id="video" autoplay loop muted playsinline></video>
+    <video id="video" autoplay muted playsinline></video>
     <div id="name">Scan a tag…</div>
   </div>
   <div id="bar">
@@ -51,6 +51,15 @@
     const nameEl = document.getElementById('name');
     const statusEl = document.getElementById('status');
     const stage = document.getElementById('stage');
+
+    // When a video has played once, go back to the waiting screen
+    video.addEventListener('ended', () => {
+      video.style.display = 'none';
+      video.removeAttribute('src');
+      video.load();
+      document.body.classList.remove('has-media');
+      nameEl.textContent = 'Scan a tag…';
+    });
 
     function slug(text) {
       return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
