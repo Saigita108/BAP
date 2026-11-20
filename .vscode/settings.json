@@ -1,3 +1,6 @@
 {
-    "cmake.sourceDirectory": "/Users/saigi/Desktop/SCHOOL/bap/rfid/YouTube-main/Wasteland-ESP32P4-TouchScreen"
+    "cmake.sourceDirectory": "/Users/saigi/Desktop/SCHOOL/bap/rfid/YouTube-main/Wasteland-ESP32P4-TouchScreen",
+    "files.associations": {
+        "*.ino": "cpp"
+    }
 }

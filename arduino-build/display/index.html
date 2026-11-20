@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Animal Display</title>
+  <style>
+    :root { --bg: #111; --fg: #f5f5f5; --muted: #888; --accent: #ff8a3d; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+      font-family: system-ui, -apple-system, sans-serif; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+    #stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    #animal, #video { max-width: 100%; max-height: 80vh; object-fit: contain; display: none; }
+    #name { font-size: clamp(32px, 6vw, 72px); font-weight: 700; letter-spacing: .02em; }
+    #bar { position: fixed; bottom: 16px; left: 16px; right: 16px; display: flex; gap: 12px;
+      align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+    button { background: var(--accent); color: #111; border: 0; border-radius: 8px;
+      padding: 10px 18px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    body.connected #bar button { display: none; }
+    #stage.fade img, #stage.fade video { animation: fade .4s ease; }
+    @keyframes fade { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <img id="animal" alt="">
+    <video id="video" autoplay loop muted playsinline></video>
+    <div id="name">Scan a tag…</div>
+  </div>
+  <div id="bar">
+    <button id="connect">Connect board</button>
+    <span id="status">Not connected</span>
+  </div>
+
+  <script>
+    // Media lookup: tag text "Kitsune" -> animals/Kitsune.png, animals/kitsune.mp4, ...
+    const FOLDER = 'animals';
+    const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'];
+    const VIDEO_EXT = ['mp4', 'webm', 'mov'];
+    const IGNORE = ['scan nfc tag...'];
+
+    const img = document.getElementById('animal');
+    const video = document.getElementById('video');
+    const nameEl = document.getElementById('name');
+    const statusEl = document.getElementById('status');
+    const stage = document.getElementById('stage');
+
+    function slug(text) {
+      return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+
+    // Check that the file exists and really is an image/video
+    // (the dev server answers missing files with the HTML page)
+    async function exists(src) {
+      try {
+        const res = await fetch(src, { method: 'HEAD', cache: 'no-store' });
+        const type = res.headers.get('content-type') || '';
+        return res.ok && (type.startsWith('image/') || type.startsWith('video/'));
+      } catch { return false; }
+    }
+
+    async function findMedia(text) {
+      const names = [...new Set([text.trim(), slug(text)])].filter(Boolean);
+      for (const name of names) {
+        for (const ext of VIDEO_EXT) {
+          const src = `${FOLDER}/${encodeURIComponent(name)}.${ext}`;
+          if (await exists(src)) return { src, kind: 'video' };
+        }
+        for (const ext of IMAGE_EXT) {
+          const src = `${FOLDER}/${encodeURIComponent(name)}.${ext}`;
+          if (await exists(src)) return { src, kind: 'image' };
+        }
+      }
+      return null;
+    }
+
+    let current = 0;
+    async function showAnimal(text) {
+      if (!slug(text)) return;
+      const id = ++current;
+      nameEl.textContent = text;
+      const media = await findMedia(text);
+      if (id !== current) return; // a newer tag was scanned meanwhile
+
+      img.style.display = 'none';
+      video.pause();
+      video.style.display = 'none';
+
+      if (!media) {
+        console.warn(`No file found for "${text}" — add ${FOLDER}/${text.trim()}.png or .mp4`);
+        return;
+      }
+      if (media.kind === 'video') {
+        video.src = media.src;
+        video.style.display = 'block';
+        video.play().catch(() => {});
+      } else {
+        img.src = media.src;
+        img.alt = text;
+        img.style.display = 'block';
+      }
+      stage.classList.remove('fade'); void stage.offsetWidth; stage.classList.add('fade');
+    }
+
+    async function readLoop(port) {
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable).catch(() => {});
+      const reader = decoder.readable.getReader();
+      let buffer = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop();
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (!line || IGNORE.includes(line.toLowerCase())) continue;
+            console.log('Tag:', line);
+            showAnimal(line);
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        reader.releaseLock();
+        document.body.classList.remove('connected');
+        statusEl.textContent = 'Disconnected — click Connect board';
+      }
+    }
+
+    async function open(port) {
+      await port.open({ baudRate: 115200 });
+      document.body.classList.add('connected');
+      statusEl.textContent = 'Connected';
+      readLoop(port);
+    }
+
+    document.getElementById('connect').addEventListener('click', async () => {
+      if (!('serial' in navigator)) {
+        statusEl.textContent = 'Web Serial not supported — use Chrome or Edge';
+        return;
+      }
+      try {
+        await open(await navigator.serial.requestPort());
+      } catch (err) {
+        statusEl.textContent = `Could not connect: ${err.message}`;
+      }
+    });
+
+    // Reconnect automatically to a board that was allowed before
+    if ('serial' in navigator) {
+      navigator.serial.getPorts().then(ports => { if (ports[0]) open(ports[0]).catch(() => {}); });
+      navigator.serial.addEventListener('connect', e => open(e.target).catch(() => {}));
+    }
+  </script>
+</body>
+</html>
