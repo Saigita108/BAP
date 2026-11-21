@@ -51,7 +51,7 @@
     const FOLDER = 'animals';
     const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'];
     const VIDEO_EXT = ['mp4', 'webm', 'mov'];
-    const IGNORE = ['scan nfc tag...'];
+    const IGNORE = ['scan nfc tag...', 'starting esp32-s3...', 'wi-fi started!', 'wi-fi failed!', 'ip address: 192.168.4.1'];
 
     const img = document.getElementById('animal');
     const video = document.getElementById('video');
@@ -66,6 +66,12 @@
     let fadeTimer = null;
     let busy = false; // true while an animal is on screen (until "Scan a tag…" is back)
 
+    // Tell the ESP32 whether an animal is on screen, so it only counts scans we show
+    let writer = null;
+    function tellBoard(state) {
+      if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
+    }
+
     // Fade the current animal out, then fade "Scan a tag…" in
     function resetToIdle() {
       clearTimeout(idleTimer);
@@ -75,6 +81,7 @@
         showIdle();
         stage.classList.remove('fading');
         busy = false; // ready for the next tag
+        tellBoard('idle');
       }, FADE_MS);
     }
 
@@ -129,6 +136,7 @@
         return;
       }
       busy = true;
+      tellBoard('busy');
       const media = await findMedia(text);
       clearTimeout(idleTimer);
       // No video: go back to the waiting screen after SHOW_SECONDS
@@ -181,9 +189,13 @@
           buffer = lines.pop();
           for (const raw of lines) {
             const line = raw.trim();
-            if (!line || IGNORE.includes(line.toLowerCase())) continue;
-            console.log('Tag:', line);
-            showAnimal(line);
+            // Only lines starting with "ANIMAL:" are animals; ignore everything
+            // else the board prints (Wi-Fi messages, startup text, ...)
+            if (!line.startsWith('ANIMAL:')) continue;
+            const animal = line.slice('ANIMAL:'.length).trim();
+            if (!animal) continue;
+            console.log('Tag:', animal);
+            showAnimal(animal);
           }
         }
       } catch (err) {
@@ -199,6 +211,8 @@
       await port.open({ baudRate: 115200 });
       document.body.classList.add('connected');
       statusEl.textContent = 'Connected';
+      writer = port.writable.getWriter();
+      tellBoard(busy ? 'busy' : 'idle');
       readLoop(port);
     }
 

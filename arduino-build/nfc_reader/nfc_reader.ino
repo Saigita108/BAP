@@ -2,6 +2,9 @@
 #include <Wire.h>
 #include <Adafruit_PN532.h>
 #include <esp_task_wdt.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <esp_log.h>
 #define SDA_PIN 8
 #define SCL_PIN 9
 #define PN532_IRQ 4
@@ -10,6 +13,95 @@
 Adafruit_PN532 nfc(PN532_IRQ, PN532_RESET, &Wire);
 uint8_t lastUid[7];
 uint8_t lastUidLength = 0;
+
+// Wi-Fi network made by the ESP32 (phone connects to it, open http://192.168.4.1)
+const char *wifiName = "Boektopia-Animals";
+const char *wifiPassword = "Boektopia2026";
+WebServer server(80);
+unsigned long animalScans = 0; // tags scanned that contained an animal
+
+// The display page sends "busy" while an animal is on screen and "idle" when
+// it's back to "Scan a tag...". Scans during "busy" are not counted, just like
+// the display ignores them. Without the display connected, every scan counts.
+#define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
+bool displayBusy = false;
+unsigned long displayBusySince = 0;
+String displayLine = "";
+
+void readDisplay()
+{
+  while (Serial.available())
+  {
+    char c = Serial.read();
+    if (c == '\n')
+    {
+      displayLine.trim();
+      if (displayLine == "busy")
+      {
+        displayBusy = true;
+        displayBusySince = millis();
+      }
+      else if (displayLine == "idle")
+      {
+        displayBusy = false;
+      }
+      displayLine = "";
+    }
+    else if (displayLine.length() < 16)
+    {
+      displayLine += c;
+    }
+  }
+  if (displayBusy && millis() - displayBusySince > DISPLAY_BUSY_MAX_MS)
+    displayBusy = false;
+}
+
+// Small page for the phone: shows the count and refreshes it every second
+const char PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boektopia</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column;
+         align-items:center; justify-content:center; gap:12px;
+         background:#0d1730; color:#f4ead5; font-family:-apple-system, Helvetica, Arial, sans-serif; }
+  h1 { margin:0; color:#d9b45a; letter-spacing:.3em; font-size:26px; }
+  .card { background:#16234a; border-radius:22px; padding:32px 48px; text-align:center; }
+  .label { text-transform:uppercase; letter-spacing:.12em; font-size:14px; color:#b9b2a3; }
+  #count { font-size:96px; font-weight:700; margin-top:10px; }
+</style>
+</head><body>
+  <h1>BOEKTOPIA</h1>
+  <div class="card">
+    <div class="label">Animals scanned</div>
+    <div id="count">0</div>
+  </div>
+<script>
+  async function update() {
+    try {
+      const res = await fetch('/count', { cache: 'no-store' });
+      document.getElementById('count').textContent = await res.text();
+    } catch (e) {}
+  }
+  setInterval(update, 1000);
+  update();
+</script>
+</body></html>
+)HTML";
+
+// Answer the phone while waiting, so the page stays responsive
+void waitAndServe(unsigned long ms)
+{
+  unsigned long start = millis();
+  while (millis() - start < ms)
+  {
+    server.handleClient();
+    readDisplay();
+    delay(2);
+  }
+}
+
 // Hardware-reset the PN532 so it's in a clean state
 void resetReader()
 {
@@ -19,6 +111,30 @@ void resetReader()
 void setup()
 {
   Serial.begin(115200);
+  esp_log_level_set("*", ESP_LOG_NONE); // no Wi-Fi/system messages on Serial
+  delay(2000);
+
+  Serial.println("Starting ESP32-S3...");
+
+  WiFi.mode(WIFI_AP);
+
+  if (WiFi.softAP(wifiName, wifiPassword))
+  {
+    Serial.println("Wi-Fi started!");
+    Serial.print("IP address: ");
+    Serial.println(WiFi.softAPIP());
+  }
+  else
+  {
+    Serial.println("Wi-Fi failed!");
+  }
+
+  server.on("/", []()
+            { server.send_P(200, "text/html", PAGE); });
+  server.on("/count", []()
+            { server.send(200, "text/plain", String(animalScans)); });
+  server.begin();
+
   Wire.begin(SDA_PIN, SCL_PIN);
   // Watchdog: reboot the board if loop() ever stops running
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -37,6 +153,8 @@ void setup()
 void loop()
 {
   esp_task_wdt_reset(); // tell the watchdog we're still alive
+  server.handleClient();
+  readDisplay();
   uint8_t uid[7];
   uint8_t uidLength = 0;
   if (!nfc.readPassiveTargetID(
@@ -53,7 +171,7 @@ void loop()
   if (uidLength == lastUidLength &&
       memcmp(uid, lastUid, uidLength) == 0)
   {
-    delay(300);
+    waitAndServe(300);
     return;
   }
   memcpy(lastUid, uid, uidLength);
@@ -92,9 +210,12 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
+      Serial.print("ANIMAL:"); // marks the line as an animal for the display
       Serial.println(text);
+      if (!displayBusy)
+        animalScans++; // a tag with an animal was scanned and shown
       break;
     }
   }
-  delay(300);
+  waitAndServe(300);
 }
