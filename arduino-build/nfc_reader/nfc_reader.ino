@@ -19,6 +19,42 @@ const char *wifiPassword = "Boektopia2026";
 WebServer server(80);
 unsigned long animalScans = 0; // tags scanned that contained an animal
 
+// The display page sends "busy" while an animal is on screen and "idle" when
+// it's back to "Scan a tag...". Scans during "busy" are not counted, just like
+// the display ignores them. Without the display connected, every scan counts.
+#define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
+bool displayBusy = false;
+unsigned long displayBusySince = 0;
+String displayLine = "";
+
+void readDisplay()
+{
+  while (Serial.available())
+  {
+    char c = Serial.read();
+    if (c == '\n')
+    {
+      displayLine.trim();
+      if (displayLine == "busy")
+      {
+        displayBusy = true;
+        displayBusySince = millis();
+      }
+      else if (displayLine == "idle")
+      {
+        displayBusy = false;
+      }
+      displayLine = "";
+    }
+    else if (displayLine.length() < 16)
+    {
+      displayLine += c;
+    }
+  }
+  if (displayBusy && millis() - displayBusySince > DISPLAY_BUSY_MAX_MS)
+    displayBusy = false;
+}
+
 // Small page for the phone: shows the count and refreshes it every second
 const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 <html><head>
@@ -60,6 +96,7 @@ void waitAndServe(unsigned long ms)
   while (millis() - start < ms)
   {
     server.handleClient();
+    readDisplay();
     delay(2);
   }
 }
@@ -115,6 +152,7 @@ void loop()
 {
   esp_task_wdt_reset(); // tell the watchdog we're still alive
   server.handleClient();
+  readDisplay();
   uint8_t uid[7];
   uint8_t uidLength = 0;
   if (!nfc.readPassiveTargetID(
@@ -171,7 +209,8 @@ void loop()
         text += (char)memory[textStart + j];
       }
       Serial.println(text);
-      animalScans++; // a tag with an animal was scanned
+      if (!displayBusy)
+        animalScans++; // a tag with an animal was scanned and shown
       break;
     }
   }

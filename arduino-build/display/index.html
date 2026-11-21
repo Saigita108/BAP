@@ -66,6 +66,12 @@
     let fadeTimer = null;
     let busy = false; // true while an animal is on screen (until "Scan a tag…" is back)
 
+    // Tell the ESP32 whether an animal is on screen, so it only counts scans we show
+    let writer = null;
+    function tellBoard(state) {
+      if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
+    }
+
     // Fade the current animal out, then fade "Scan a tag…" in
     function resetToIdle() {
       clearTimeout(idleTimer);
@@ -75,6 +81,7 @@
         showIdle();
         stage.classList.remove('fading');
         busy = false; // ready for the next tag
+        tellBoard('idle');
       }, FADE_MS);
     }
 
@@ -129,6 +136,7 @@
         return;
       }
       busy = true;
+      tellBoard('busy');
       const media = await findMedia(text);
       clearTimeout(idleTimer);
       // No video: go back to the waiting screen after SHOW_SECONDS
@@ -199,6 +207,8 @@
       await port.open({ baudRate: 115200 });
       document.body.classList.add('connected');
       statusEl.textContent = 'Connected';
+      writer = port.writable.getWriter();
+      tellBoard(busy ? 'busy' : 'idle');
       readLoop(port);
     }
 
