@@ -4,6 +4,7 @@
 #include <esp_task_wdt.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <esp_log.h>
 #define SDA_PIN 8
 #define SCL_PIN 9
 #define PN532_IRQ 4
@@ -110,6 +111,7 @@ void resetReader()
 void setup()
 {
   Serial.begin(115200);
+  esp_log_level_set("*", ESP_LOG_NONE); // no Wi-Fi/system messages on Serial
   delay(2000);
 
   Serial.println("Starting ESP32-S3...");
@@ -208,6 +210,7 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
+      Serial.print("ANIMAL:"); // marks the line as an animal for the display
       Serial.println(text);
       if (!displayBusy)
         animalScans++; // a tag with an animal was scanned and shown

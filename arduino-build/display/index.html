@@ -189,9 +189,13 @@
           buffer = lines.pop();
           for (const raw of lines) {
             const line = raw.trim();
-            if (!line || IGNORE.includes(line.toLowerCase())) continue;
-            console.log('Tag:', line);
-            showAnimal(line);
+            // Only lines starting with "ANIMAL:" are animals; ignore everything
+            // else the board prints (Wi-Fi messages, startup text, ...)
+            if (!line.startsWith('ANIMAL:')) continue;
+            const animal = line.slice('ANIMAL:'.length).trim();
+            if (!animal) continue;
+            console.log('Tag:', animal);
+            showAnimal(animal);
           }
         }
       } catch (err) {
