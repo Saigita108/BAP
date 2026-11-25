@@ -65,6 +65,8 @@
     let idleTimer = null;
     let fadeTimer = null;
     let busy = false; // true while an animal is on screen (until "Scan a tag…" is back)
+    // Animals scanned while another one was playing; shown one by one afterwards
+    const queue = [];
 
     // Tell the ESP32 whether an animal is on screen, so it only counts scans we show
     let writer = null;
@@ -78,10 +80,15 @@
       clearTimeout(fadeTimer);
       stage.classList.add('fading');
       fadeTimer = setTimeout(() => {
-        showIdle();
         stage.classList.remove('fading');
-        busy = false; // ready for the next tag
-        tellBoard('idle');
+        busy = false;
+        // Someone scanned during the animation: show the next animal right away
+        if (queue.length) {
+          showAnimal(queue.shift());
+          return;
+        }
+        showIdle();
+        tellBoard('idle'); // ready for the next tag
       }, FADE_MS);
     }
 
@@ -132,7 +139,8 @@
     async function showAnimal(text) {
       if (!slug(text)) return;
       if (busy) {
-        console.log(`Ignored "${text}" — still showing the previous animal`);
+        queue.push(text);
+        console.log(`Queued "${text}" — ${queue.length} waiting`);
         return;
       }
       busy = true;

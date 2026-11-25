@@ -21,8 +21,8 @@ WebServer server(80);
 unsigned long animalScans = 0; // tags scanned that contained an animal
 
 // The display page sends "busy" while an animal is on screen and "idle" when
-// it's back to "Scan a tag...". Scans during "busy" are not counted, just like
-// the display ignores them. Without the display connected, every scan counts.
+// it's back to "Scan a tag...". The phone page uses this to show
+// "Wacht tot de klep vrij is."
 #define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
 bool displayBusy = false;
 unsigned long displayBusySince = 0;
@@ -219,8 +219,7 @@ void loop()
       }
       Serial.print("ANIMAL:"); // marks the line as an animal for the display
       Serial.println(text);
-      if (!displayBusy)
-        animalScans++; // a tag with an animal was scanned and shown
+      animalScans++; // every animal is shown now (queued if one is playing), so count it
       break;
     }
   }
