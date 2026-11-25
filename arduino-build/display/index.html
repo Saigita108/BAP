@@ -194,7 +194,7 @@
     }
     const resetBtn = document.getElementById('reset');
     resetBtn.addEventListener('click', () => {
-      if (confirm('Reset? The queue and the list of scanned tags will be emptied.')) resetAll();
+      if (confirm('Reset? The queue, the list of scanned tags and the counter will be emptied.')) resetAll();
     });
     resetBtn.addEventListener('dblclick', e => e.stopPropagation()); // don't toggle fullscreen
 

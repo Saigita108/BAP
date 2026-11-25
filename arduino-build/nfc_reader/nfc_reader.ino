@@ -74,8 +74,9 @@ void readDisplay()
       }
       else if (displayLine == "reset")
       {
-        // Reset button on the display: forget all scanned tags
+        // Reset button on the display: forget all scanned tags, counter back to 0
         savedCount = 0;
+        animalScans = 0;
         lastUidLength = 0; // a tag still on the reader is read again
         displayBusy = false;
       }
