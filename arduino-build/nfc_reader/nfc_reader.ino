@@ -21,8 +21,8 @@ WebServer server(80);
 unsigned long animalScans = 0; // tags scanned that contained an animal
 
 // The display page sends "busy" while an animal is on screen and "idle" when
-// it's back to "Scan a tag...". Scans during "busy" are not counted, just like
-// the display ignores them. Without the display connected, every scan counts.
+// it's back to "Scan a tag...". The phone page uses this to show
+// "Wacht tot de klep vrij is."
 #define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
 bool displayBusy = false;
 unsigned long displayBusySince = 0;
@@ -70,6 +70,7 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
   .card { background:#16234a; border-radius:22px; padding:32px 48px; text-align:center; }
   .label { text-transform:uppercase; letter-spacing:.12em; font-size:14px; color:#b9b2a3; }
   #count { font-size:96px; font-weight:700; margin-top:10px; }
+  #message { max-width:320px; padding:0 16px; text-align:center; font-size:20px; line-height:1.4; color:#d9b45a; }
 </style>
 </head><body>
   <h1>BOEKTOPIA</h1>
@@ -77,11 +78,17 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
     <div class="label">Animals scanned</div>
     <div id="count">0</div>
   </div>
+  <div id="message">Plaats een magisch boek in de klep.</div>
 <script>
   async function update() {
     try {
       const res = await fetch('/count', { cache: 'no-store' });
-      document.getElementById('count').textContent = await res.text();
+      // Answer looks like "12,1": count, then 1 if an animation is playing
+      const [count, busy] = (await res.text()).split(',');
+      document.getElementById('count').textContent = count;
+      document.getElementById('message').textContent = busy === '1'
+        ? 'Wacht tot de klep vrij is.'
+        : 'Plaats een magisch boek in de klep.';
     } catch (e) {}
   }
   setInterval(update, 1000);
@@ -132,7 +139,7 @@ void setup()
   server.on("/", []()
             { server.send_P(200, "text/html", PAGE); });
   server.on("/count", []()
-            { server.send(200, "text/plain", String(animalScans)); });
+            { server.send(200, "text/plain", String(animalScans) + (displayBusy ? ",1" : ",0")); });
   server.begin();
 
   Wire.begin(SDA_PIN, SCL_PIN);
@@ -212,8 +219,7 @@ void loop()
       }
       Serial.print("ANIMAL:"); // marks the line as an animal for the display
       Serial.println(text);
-      if (!displayBusy)
-        animalScans++; // a tag with an animal was scanned and shown
+      animalScans++; // every animal is shown now (queued if one is playing), so count it
       break;
     }
   }
