@@ -72,6 +72,13 @@ void readDisplay()
       {
         displayBusy = false;
       }
+      else if (displayLine == "reset")
+      {
+        // Reset button on the display: forget all scanned tags
+        savedCount = 0;
+        lastUidLength = 0; // a tag still on the reader is read again
+        displayBusy = false;
+      }
       displayLine = "";
     }
     else if (displayLine.length() < 16)
