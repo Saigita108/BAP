@@ -20,6 +20,33 @@ const char *wifiPassword = "Boektopia2026";
 WebServer server(80);
 unsigned long animalScans = 0; // tags scanned that contained an animal
 
+// UIDs of tags that already showed their animal. Each tag shows only once.
+// The list lives in memory, so restarting the ESP32 clears it.
+#define MAX_TAGS 100
+uint8_t savedUids[MAX_TAGS][7];
+uint8_t savedUidLengths[MAX_TAGS];
+int savedCount = 0;
+
+bool allAnimalsFree() // list is full: no more animals are shown
+{
+  return savedCount >= MAX_TAGS;
+}
+
+bool isSaved(uint8_t *uid, uint8_t uidLength)
+{
+  for (int i = 0; i < savedCount; i++)
+    if (savedUidLengths[i] == uidLength && memcmp(savedUids[i], uid, uidLength) == 0)
+      return true;
+  return false;
+}
+
+void saveUid(uint8_t *uid, uint8_t uidLength)
+{
+  memcpy(savedUids[savedCount], uid, uidLength);
+  savedUidLengths[savedCount] = uidLength;
+  savedCount++;
+}
+
 // The display page sends "busy" while an animal is on screen and "idle" when
 // it's back to "Scan a tag...". The phone page uses this to show
 // "Wacht tot de klep vrij is."
@@ -83,11 +110,13 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
   async function update() {
     try {
       const res = await fetch('/count', { cache: 'no-store' });
-      // Answer looks like "12,1": count, then 1 if an animation is playing
-      const [count, busy] = (await res.text()).split(',');
+      // Answer looks like "12,1,0": count, 1 if an animation is playing,
+      // 1 if all 100 animals are free (list full)
+      const [count, busy, full] = (await res.text()).split(',');
       document.getElementById('count').textContent = count;
-      document.getElementById('message').textContent = busy === '1'
-        ? 'Wacht tot de klep vrij is.'
+      document.getElementById('message').textContent =
+        full === '1' ? 'Alle dieren zijn vrij!'
+        : busy === '1' ? 'Wacht tot de klep vrij is.'
         : 'Plaats een magisch boek in de klep.';
     } catch (e) {}
   }
@@ -139,7 +168,7 @@ void setup()
   server.on("/", []()
             { server.send_P(200, "text/html", PAGE); });
   server.on("/count", []()
-            { server.send(200, "text/plain", String(animalScans) + (displayBusy ? ",1" : ",0")); });
+            { server.send(200, "text/plain", String(animalScans) + (displayBusy ? ",1" : ",0") + (allAnimalsFree() ? ",1" : ",0")); });
   server.begin();
 
   Wire.begin(SDA_PIN, SCL_PIN);
@@ -183,6 +212,12 @@ void loop()
   }
   memcpy(lastUid, uid, uidLength);
   lastUidLength = uidLength;
+  // Already shown before, or all 100 animals are free: show nothing, don't count
+  if (isSaved(uid, uidLength) || allAnimalsFree())
+  {
+    waitAndServe(300);
+    return;
+  }
   // Read NFC tag memory
   uint8_t memory[512] = {0};
   uint8_t pageData[4];
@@ -217,6 +252,7 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
+      saveUid(uid, uidLength); // this tag won't show again
       Serial.print("ANIMAL:"); // marks the line as an animal for the display
       Serial.println(text);
       animalScans++; // every animal is shown now (queued if one is playing), so count it
