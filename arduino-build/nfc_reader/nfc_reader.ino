@@ -103,14 +103,14 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
          background:#0d1730; color:#f4ead5; font-family:-apple-system, Helvetica, Arial, sans-serif; }
   h1 { margin:0; color:#d9b45a; letter-spacing:.3em; font-size:26px; }
   .card { background:#16234a; border-radius:22px; padding:32px 48px; text-align:center; }
-  .label { text-transform:uppercase; letter-spacing:.12em; font-size:14px; color:#b9b2a3; }
+  .label { text-transform:uppercase; letter-spacing:.12em; font-size:14px; color:#d9b45a; }
   #count { font-size:96px; font-weight:700; margin-top:10px; }
   #message { max-width:320px; padding:0 16px; text-align:center; font-size:20px; line-height:1.4; color:#d9b45a; }
 </style>
 </head><body>
-  <h1>BOEKTOPIA</h1>
+  <h1>Abra Boekabra</h1>
   <div class="card">
-    <div class="label">Animals scanned</div>
+    <div class="label">Magische dieren bevrijd</div>
     <div id="count">0</div>
   </div>
   <div id="message">Plaats een magisch boek in de klep.</div>

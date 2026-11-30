@@ -74,9 +74,13 @@
     const queue = [];
 
     // Tell the ESP32 whether an animal is on screen, so it only counts scans we show
-    let writer = null;
+    // Two ways to reach the board: through the laptop's dev server (works on
+    // iPad and every screen on the Wi-Fi), or directly over Web Serial (Chrome on the laptop)
+    let writer = null;  // Web Serial
+    let relay = false;  // laptop dev server
     function tellBoard(state) {
-      if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
+      if (relay) fetch('/board/send', { method: 'POST', body: state }).catch(() => {});
+      else if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
     }
 
     // Fade the current animal out, then fade "Scan a tag…" in
@@ -190,7 +194,7 @@
       busy = false;
       showIdle();
       tellBoard('reset');
-      console.log(writer ? 'Reset: queue and tag list cleared' : 'Reset: queue cleared (board not connected)');
+      console.log(relay || writer ? 'Reset: queue, tag list and counter cleared' : 'Reset: queue cleared (board not connected)');
     }
     const resetBtn = document.getElementById('reset');
     resetBtn.addEventListener('click', () => {
@@ -259,11 +263,40 @@
       }
     });
 
-    // Reconnect automatically to a board that was allowed before
-    if ('serial' in navigator) {
-      navigator.serial.getPorts().then(ports => { if (ports[0]) open(ports[0]).catch(() => {}); });
-      navigator.serial.addEventListener('connect', e => open(e.target).catch(() => {}));
+    // Board through the laptop's dev server: animals arrive as live events
+    function useRelay() {
+      relay = true;
+      document.getElementById('connect').style.display = 'none'; // the laptop handles the USB
+      const events = new EventSource('/board/events');
+      events.addEventListener('animal', e => {
+        console.log('Tag:', e.data);
+        showAnimal(e.data);
+      });
+      events.addEventListener('status', e => {
+        const ok = e.data === 'connected';
+        document.body.classList.toggle('connected', ok);
+        statusEl.textContent = ok ? 'Connected (via laptop)' : 'Board not found — plug it into the laptop';
+        if (ok) tellBoard(busy ? 'busy' : 'idle');
+      });
+      events.onerror = () => {
+        document.body.classList.remove('connected');
+        statusEl.textContent = 'Lost the laptop — reconnecting…';
+      };
     }
+
+    function useWebSerial() {
+      // Reconnect automatically to a board that was allowed before
+      if ('serial' in navigator) {
+        navigator.serial.getPorts().then(ports => { if (ports[0]) open(ports[0]).catch(() => {}); });
+        navigator.serial.addEventListener('connect', e => open(e.target).catch(() => {}));
+      }
+    }
+
+    // Started with "npm run display"? Then the laptop holds the board: use that.
+    fetch('/board/status', { cache: 'no-store' })
+      .then(res => res.ok ? res.text() : '')
+      .then(text => (text === 'connected' || text === 'disconnected') ? useRelay() : useWebSerial())
+      .catch(useWebSerial);
   </script>
 </body>
 </html>
