@@ -97,7 +97,7 @@ function boardRelay() {
 }
 
 export default defineConfig({
-  root: 'arduino-build/display',
+  root: 'nfc_reset/display',
   server: { host: true }, // also reachable from other devices on the same Wi-Fi
   plugins: [boardRelay()],
 });
