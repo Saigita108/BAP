@@ -9,43 +9,36 @@
     :root { --mirror: -1; }
     body { transform: scaleX(var(--mirror)); }
 
-    :root { --bg: #111; --fg: #f5f5f5; --muted: #888; --accent: #ff8a3d; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
-      font-family: system-ui, -apple-system, sans-serif; }
-    body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
-    #stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
-    #animal, #video { max-width: 100%; max-height: 80vh; object-fit: contain; display: none; }
-    /* When a tag has an image/video: fill the whole screen, hide the name and status */
-    body.has-media { background: #000; }
-    body.has-media #stage { position: fixed; inset: 0; padding: 0; }
-    body.has-media #animal, body.has-media #video { width: 100vw; height: 100vh;
-      max-width: none; max-height: none; object-fit: contain; }
-    body.has-media #name, body.has-media #bar { display: none; }
-    #name { font-size: clamp(32px, 6vw, 72px); font-weight: 700; letter-spacing: .02em; }
-    #bar { position: fixed; bottom: 16px; left: 16px; right: 16px; display: flex; gap: 12px;
-      align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
-    button { background: var(--accent); color: #111; border: 0; border-radius: 8px;
+    html, body { margin: 0; height: 100%; background: #000; color: #f5f5f5;
+      font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+    /* Idle animation: always full screen, loops behind everything */
+    #idle { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+    /* Stage with the scanned animal: sits on top of the idle video and
+       softly fades in over it (and back out to reveal the idle video again) */
+    #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #000; opacity: 0; transition: opacity 1s ease; }
+    body.showing #stage { opacity: 1; }
+    #animal, #video { width: 100vw; height: 100vh; object-fit: contain; display: none; }
+    /* Connection bar: small at the bottom, on top of the idle video,
+       hidden while an animal is on screen */
+    #bar { position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 10; display: flex; gap: 12px;
+      align-items: center; justify-content: center; color: #aaa; font-size: 14px;
+      text-shadow: 0 1px 3px #000; transition: opacity 1s ease; }
+    body.showing #bar { opacity: 0; pointer-events: none; }
+    #bar button { background: #ff8a3d; color: #111; border: 0; border-radius: 8px;
       padding: 10px 18px; font-size: 16px; font-weight: 600; cursor: pointer; }
     body.connected #bar button { display: none; }
-    /* Reset button: small in the corner, always on top (also during an animal) */
-    #reset { position: fixed; top: 16px; right: 16px; z-index: 10; opacity: .35;
-      background: #333; color: var(--fg); font-size: 14px; padding: 8px 14px; }
-    #reset:hover { opacity: 1; }
-    #stage.fade img, #stage.fade video { animation: fade .4s ease; }
-    /* Soft fade out, then "Scan a tag…" fades back in */
-    #stage { transition: opacity 1s ease; }
-    #stage.fading { opacity: 0; }
-    @keyframes fade { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+    #name { font-size: clamp(32px, 6vw, 72px); font-weight: 700; letter-spacing: .02em; }
   </style>
 </head>
 <body>
+  <video id="idle" src="idle/idle.mp4" autoplay muted loop playsinline></video>
   <div id="stage">
     <img id="animal" alt="">
     <video id="video" autoplay muted playsinline></video>
-    <div id="name">Scan a tag…</div>
+    <div id="name"></div>
   </div>
-  <button id="reset">Reset</button>
   <div id="bar">
     <button id="connect">Connect board</button>
     <span id="status">Not connected</span>
@@ -61,6 +54,7 @@
     const img = document.getElementById('animal');
     const video = document.getElementById('video');
     const nameEl = document.getElementById('name');
+    const idleVideo = document.getElementById('idle');
     const statusEl = document.getElementById('status');
     const stage = document.getElementById('stage');
 
@@ -69,7 +63,8 @@
     const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
     let idleTimer = null;
     let fadeTimer = null;
-    let busy = false; // true while an animal is on screen (until "Scan a tag…" is back)
+    let pauseTimer = null;
+    let busy = false; // true while an animal is on screen (until the idle animation is back)
     // Animals scanned while another one was playing; shown one by one afterwards
     const queue = [];
 
@@ -83,32 +78,32 @@
       else if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
     }
 
-    // Fade the current animal out, then fade "Scan a tag…" in
+    // Fade the current animal out, revealing the looping idle animation again
     function resetToIdle() {
       clearTimeout(idleTimer);
       clearTimeout(fadeTimer);
-      stage.classList.add('fading');
+      clearTimeout(pauseTimer);
+      idleVideo.play().catch(() => {});
+      document.body.classList.remove('showing');
       fadeTimer = setTimeout(() => {
-        stage.classList.remove('fading');
+        clearStage();
         busy = false;
         // Someone scanned during the animation: show the next animal right away
         if (queue.length) {
           showAnimal(queue.shift());
           return;
         }
-        showIdle();
         tellBoard('idle'); // ready for the next tag
       }, FADE_MS);
     }
 
-    function showIdle() {
+    function clearStage() {
       img.style.display = 'none';
       video.pause();
       video.style.display = 'none';
       video.removeAttribute('src');
       video.load();
-      document.body.classList.remove('has-media');
-      nameEl.textContent = 'Scan a tag…';
+      nameEl.textContent = '';
     }
 
     // A video plays once, then back to the waiting screen
@@ -161,17 +156,12 @@
         idleTimer = setTimeout(resetToIdle, SHOW_SECONDS * 1000);
       }
 
-      document.body.classList.remove('has-media');
-      img.style.display = 'none';
-      video.pause();
-      video.style.display = 'none';
+      clearStage();
 
       if (!media) {
         nameEl.textContent = text; // only show the name when there's no image/video
         console.warn(`No file found for "${text}" — add ${FOLDER}/${text.trim()}.png or .mp4`);
-        return;
-      }
-      if (media.kind === 'video') {
+      } else if (media.kind === 'video') {
         video.src = media.src;
         video.style.display = 'block';
         video.play().catch(() => {});
@@ -180,35 +170,32 @@
         img.alt = text;
         img.style.display = 'block';
       }
-      document.body.classList.add('has-media');
-      stage.classList.remove('fade'); void stage.offsetWidth; stage.classList.add('fade');
+      // Soft crossfade from the idle animation to the animal
+      document.body.classList.add('showing');
+      // Once the animal covers the screen, pause the idle video to save the laptop some work
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(() => {
+        if (document.body.classList.contains('showing')) idleVideo.pause();
+      }, FADE_MS);
     }
 
     // Reset: empty the queue, stop the current animal and tell the ESP32 to
     // forget every scanned tag, so all animals can be shown again
     function resetAll() {
       queue.length = 0;
-      clearTimeout(idleTimer);
-      clearTimeout(fadeTimer);
-      stage.classList.remove('fading');
-      busy = false;
-      showIdle();
+      resetToIdle();
       tellBoard('reset');
       console.log(relay || writer ? 'Reset: queue, tag list and counter cleared' : 'Reset: queue cleared (board not connected)');
     }
-    const resetBtn = document.getElementById('reset');
-    resetBtn.addEventListener('click', () => {
-      if (confirm('Reset? The queue, the list of scanned tags and the counter will be emptied.')) resetAll();
+    // No buttons on screen anymore. Keyboard shortcuts instead:
+    //   R = reset, C = connect the board over Web Serial (first time only), F = fullscreen
+    document.addEventListener('keydown', e => {
+      if (e.key === 'r' || e.key === 'R') {
+        if (confirm('Reset? The queue, the list of scanned tags and the counter will be emptied.')) resetAll();
+      } else if ((e.key === 'c' || e.key === 'C') && !relay) {
+        connectBoard();
+      }
     });
-    resetBtn.addEventListener('dblclick', e => e.stopPropagation()); // don't toggle fullscreen
-
-    // Double-click anywhere (or press F) to make the page fill the whole monitor
-    function toggleFullscreen() {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().catch(() => {});
-    }
-    document.addEventListener('dblclick', toggleFullscreen);
-    document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFullscreen(); });
 
     async function readLoop(port) {
       const decoder = new TextDecoderStream();
@@ -251,7 +238,9 @@
       readLoop(port);
     }
 
-    document.getElementById('connect').addEventListener('click', async () => {
+    document.getElementById('connect').addEventListener('click', connectBoard);
+    document.getElementById('bar').addEventListener('dblclick', e => e.stopPropagation()); // don't toggle fullscreen
+    async function connectBoard() {
       if (!('serial' in navigator)) {
         statusEl.textContent = 'Web Serial not supported — use Chrome or Edge';
         return;
@@ -261,7 +250,7 @@
       } catch (err) {
         statusEl.textContent = `Could not connect: ${err.message}`;
       }
-    });
+    }
 
     // Board through the laptop's dev server: animals arrive as live events
     function useRelay() {
