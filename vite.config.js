@@ -97,7 +97,7 @@ function boardRelay() {
 }
 
 export default defineConfig({
-  root: 'nfc_reset/display',
+  root: '4. bap_jury/display',
   server: { host: true }, // also reachable from other devices on the same Wi-Fi
   plugins: [boardRelay()],
 });
