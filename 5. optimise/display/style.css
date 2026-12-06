@@ -20,7 +20,6 @@ body {
   overflow: hidden;
 }
 
-/* Idle animation: always full screen, loops behind everything */
 #idle {
   position: fixed;
   inset: 0;
@@ -30,8 +29,6 @@ body {
   background: #000;
 }
 
-/* Stage with the scanned animal: sits on top of the idle video and
-       softly fades in over it (and back out to reveal the idle video again) */
 #stage {
   position: fixed;
   inset: 0;
@@ -55,8 +52,6 @@ body.showing #stage {
   display: none;
 }
 
-/* Connection bar: small at the bottom, on top of the idle video,
-       hidden while an animal is on screen */
 #bar {
   position: fixed;
   bottom: 16px;
