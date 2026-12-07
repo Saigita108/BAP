@@ -13,6 +13,8 @@
 #define PN532_IRQ 4
 #define PN532_RESET 5
 #define WATCHDOG_SECONDS 5
+// How long one tag search may take. Short, because the klep can't be checked meanwhile
+#define NFC_TIMEOUT_MS 100
 // Reset button: one leg on GPIO 10, the other leg on GND (internal pull-up is used)
 #define BUTTON_PIN 10
 #define BUTTON_DEBOUNCE_MS 1000 // ignore extra presses within 1 second
@@ -20,10 +22,25 @@
 #define GYRO_SDA_PIN 11
 #define GYRO_SCL_PIN 12
 #define GYRO_CHECK_MS 50 // how often the gyroscope is checked
+// Klep (flap) position. At start-up the klep must be OPEN: that position is measured
+// and remembered. Tilted further than CLOSED_ANGLE from it = closed.
+#define CLOSED_ANGLE 30   // degrees away from the open position = closed
+#define OPEN_ANGLE 15     // back under this = open again (the gap stops flickering)
+#define KLEP_STABLE_MS 100 // a new position must hold this long before it counts
 Adafruit_PN532 nfc(PN532_IRQ, PN532_RESET, &Wire);
 Adafruit_MPU6050 mpu;
-bool gyroOk = false; // false if the MPU6050 wasn't found: the NFC reader keeps working
+bool gyroOk = false; // false if the MPU6050 wasn't found: animals then show right away
 unsigned long lastGyroCheck = 0;
+float openX, openY, openZ; // direction of gravity when the klep is open
+bool klepClosed = false;
+unsigned long klepChangeSince = 0; // when a different position was first seen (0 = none)
+
+// Books scanned while the klep is open: all shown, in order, once the klep closes
+#define MAX_PENDING 10
+String pendingAnimals[MAX_PENDING];
+uint8_t pendingUids[MAX_PENDING][7];
+uint8_t pendingUidLengths[MAX_PENDING];
+int pendingCount = 0;
 uint8_t lastUid[7];
 uint8_t lastUidLength = 0;
 
@@ -76,6 +93,42 @@ void resetInstallation()
   animalScans = 0;
   lastUidLength = 0; // a tag still on the reader is read again
   displayBusy = false;
+  pendingCount = 0; // forget books that were waiting for the klep to close
+}
+
+bool isPending(uint8_t *uid, uint8_t uidLength)
+{
+  for (int i = 0; i < pendingCount; i++)
+    if (pendingUidLengths[i] == uidLength && memcmp(pendingUids[i], uid, uidLength) == 0)
+      return true;
+  return false;
+}
+
+// Add a scanned book to the waiting list (once per tag)
+void addPending(uint8_t *uid, uint8_t uidLength, String animal)
+{
+  if (isPending(uid, uidLength) || pendingCount >= MAX_PENDING)
+    return;
+  pendingAnimals[pendingCount] = animal;
+  memcpy(pendingUids[pendingCount], uid, uidLength);
+  pendingUidLengths[pendingCount] = uidLength;
+  pendingCount++;
+}
+
+// Show every waiting animal: send them to the display (it plays them one
+// after another) and count them
+void showPending()
+{
+  for (int i = 0; i < pendingCount; i++)
+  {
+    if (isSaved(pendingUids[i], pendingUidLengths[i]) || allAnimalsFree())
+      continue;
+    saveUid(pendingUids[i], pendingUidLengths[i]); // this tag won't show again
+    Serial.print("ANIMAL:"); // marks the line as an animal for the display
+    Serial.println(pendingAnimals[i]);
+    animalScans++; // every animal is shown now (queued if one is playing), so count it
+  }
+  pendingCount = 0;
 }
 
 // The button is caught with an interrupt, so a press is never missed,
@@ -135,7 +188,37 @@ void readDisplay()
     displayBusy = false;
 }
 
-// Check the gyroscope for movement (at most every GYRO_CHECK_MS, never blocks)
+// How far (in degrees) the klep is tilted away from its open position
+float klepAngle(sensors_event_t &a)
+{
+  float x = a.acceleration.x, y = a.acceleration.y, z = a.acceleration.z;
+  float length = sqrt(x * x + y * y + z * z) * sqrt(openX * openX + openY * openY + openZ * openZ);
+  if (length < 0.01)
+    return 0;
+  float cosAngle = (x * openX + y * openY + z * openZ) / length;
+  return acos(constrain(cosAngle, -1.0, 1.0)) * 180.0 / PI;
+}
+
+// Measure the open position: average of 20 readings (klep must be open and still)
+void calibrateOpen()
+{
+  openX = openY = openZ = 0;
+  for (int i = 0; i < 20; i++)
+  {
+    sensors_event_t a, g, temp;
+    mpu.getEvent(&a, &g, &temp);
+    openX += a.acceleration.x;
+    openY += a.acceleration.y;
+    openZ += a.acceleration.z;
+    delay(10);
+  }
+  openX /= 20;
+  openY /= 20;
+  openZ /= 20;
+}
+
+// Check the klep position (at most every GYRO_CHECK_MS, never blocks).
+// When it closes, the waiting animal is shown.
 void checkGyro()
 {
   if (!gyroOk || millis() - lastGyroCheck < GYRO_CHECK_MS)
@@ -143,22 +226,28 @@ void checkGyro()
   lastGyroCheck = millis();
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
-  float acceleration = sqrt(a.acceleration.x * a.acceleration.x + a.acceleration.y * a.acceleration.y + a.acceleration.z * a.acceleration.z);
-  float rotation = sqrt(g.gyro.x * g.gyro.x + g.gyro.y * g.gyro.y + g.gyro.z * g.gyro.z);
-  if (abs(acceleration - 9.81) > 1.5 || rotation > 0.3)
+  float angle = klepAngle(a);
+  bool closedNow = klepClosed ? angle > OPEN_ANGLE : angle > CLOSED_ANGLE;
+  if (closedNow == klepClosed)
   {
-    Serial.println("Movement detected!");
-
-    Serial.print("Acceleration: ");
-    Serial.print(acceleration);
-    Serial.println(" m/s²");
-
-    Serial.print("Rotation: ");
-    Serial.print(rotation * 180.0 / PI);
-    Serial.println(" degrees/s");
-
-    Serial.println("-------------------");
+    klepChangeSince = 0;
+    return;
   }
+  // New position: only accept it once it has held for KLEP_STABLE_MS
+  if (klepChangeSince == 0)
+  {
+    klepChangeSince = millis();
+    return;
+  }
+  if (millis() - klepChangeSince < KLEP_STABLE_MS)
+    return;
+  klepChangeSince = 0;
+  klepClosed = closedNow;
+  Serial.print(klepClosed ? "KLEP:closed " : "KLEP:open ");
+  Serial.print(angle, 0);
+  Serial.println(" degrees");
+  if (klepClosed)
+    showPending();
 }
 
 // Small page for the phone: shows the count and refreshes it every second
@@ -266,10 +355,14 @@ void setup()
     mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
     mpu.setGyroRange(MPU6050_RANGE_500_DEG);
     mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
+    delay(100); // let the filter settle
+    calibrateOpen();
+    Serial.println("Klep open position saved.");
   }
   else
   {
     Serial.println("MPU6050 not found! Check SDA=11, SCL=12, VCC and GND.");
+    Serial.println("Animals will show right away, without waiting for the klep.");
   }
 
   // Watchdog: reboot the board if loop() ever stops running
@@ -299,7 +392,7 @@ void loop()
           PN532_MIFARE_ISO14443A,
           uid,
           &uidLength,
-          500))
+          NFC_TIMEOUT_MS))
   {
     lastUidLength = 0;
     resetReader();
@@ -354,10 +447,17 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
-      saveUid(uid, uidLength); // this tag won't show again
-      Serial.print("ANIMAL:"); // marks the line as an animal for the display
-      Serial.println(text);
-      animalScans++; // every animal is shown now (queued if one is playing), so count it
+      // Remember the animal; it's shown once the klep closes
+      // (every book scanned before closing is shown)
+      addPending(uid, uidLength, text);
+      if (!gyroOk)
+        showPending(); // no gyroscope: show right away, like before
+      else
+      {
+        Serial.print("Book scanned: ");
+        Serial.print(text);
+        Serial.println(", waiting for the klep to close");
+      }
       break;
     }
   }
