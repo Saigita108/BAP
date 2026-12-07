@@ -97,7 +97,7 @@ function boardRelay() {
 }
 
 export default defineConfig({
-  root: '6. gyroscope/display',
+  root: '7. LEDligths/display',
   server: { host: true }, // also reachable from other devices on the same Wi-Fi
   plugins: [boardRelay()],
 });
