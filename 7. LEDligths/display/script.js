@@ -58,12 +58,6 @@ function resetToIdle() {
   clearTimeout(idleTimer);
   clearTimeout(fadeTimer);
   clearTimeout(pauseTimer);
-  // Another animal is waiting: go straight to it, without the idle animation in between
-  if (queue.length) {
-    busy = false;
-    showAnimal(queue.shift());
-    return;
-  }
   idleVideo.play().catch(() => {});
   document.body.classList.remove('showing');
   fadeTimer = setTimeout(() => {
