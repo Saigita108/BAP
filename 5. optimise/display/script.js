@@ -11,6 +11,28 @@ const idleVideo = document.getElementById('idle');
 const statusEl = document.getElementById('status');
 const stage = document.getElementById('stage');
 
+// Sound: background music loops the whole time (idle and animals),
+// the magic sound plays each time a new animal appears
+const music = new Audio('sounds/background.mp3');
+music.loop = true;
+music.volume = 1; // 0 = silent, 1 = full
+const magic = new Audio('sounds/magic-SE.mp3');
+magic.volume = 1;
+
+// Browsers only allow sound after someone has clicked or pressed a key on the page.
+// Try right away; if that's blocked, start the music on the first click or key press.
+function startMusic() {
+  music.play().catch(() => {});
+}
+startMusic();
+document.addEventListener('click', startMusic);
+document.addEventListener('keydown', startMusic);
+
+function playMagic() {
+  magic.currentTime = 0; // start from the beginning, also if it was still playing
+  magic.play().catch(() => {});
+}
+
 // How long an animal without a video stays on screen
 const SHOW_SECONDS = 10;
 const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
@@ -125,6 +147,7 @@ async function showAnimal(text) {
   }
   // Soft crossfade from the idle animation to the animal
   document.body.classList.add('showing');
+  playMagic();
   // Once the animal covers the screen, pause the idle video to save the laptop some work
   clearTimeout(pauseTimer);
   pauseTimer = setTimeout(() => {
