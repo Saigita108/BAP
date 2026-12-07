@@ -7,35 +7,28 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <esp_log.h>
-// NFC reader (PN532) on the first I2C bus
 #define SDA_PIN 8
 #define SCL_PIN 9
 #define PN532_IRQ 4
 #define PN532_RESET 5
 #define WATCHDOG_SECONDS 5
-// How long one tag search may take. Short, because the klep can't be checked meanwhile
 #define NFC_TIMEOUT_MS 100
-// Reset button: one leg on GPIO 10, the other leg on GND (internal pull-up is used)
 #define BUTTON_PIN 10
-#define BUTTON_DEBOUNCE_MS 1000 // ignore extra presses within 1 second
-// Gyroscope (MPU6050) on its own, second I2C bus, so it doesn't share pins with the NFC reader
+#define BUTTON_DEBOUNCE_MS 1000
 #define GYRO_SDA_PIN 11
 #define GYRO_SCL_PIN 12
-#define GYRO_CHECK_MS 50 // how often the gyroscope is checked
-// Klep (flap) position. At start-up the klep must be OPEN: that position is measured
-// and remembered. Tilted further than CLOSED_ANGLE from it = closed.
-#define CLOSED_ANGLE 30   // degrees away from the open position = closed
-#define OPEN_ANGLE 15     // back under this = open again (the gap stops flickering)
-#define KLEP_STABLE_MS 100 // a new position must hold this long before it counts
+#define GYRO_CHECK_MS 50
+#define CLOSED_ANGLE 30
+#define OPEN_ANGLE 15
+#define KLEP_STABLE_MS 100
 Adafruit_PN532 nfc(PN532_IRQ, PN532_RESET, &Wire);
 Adafruit_MPU6050 mpu;
-bool gyroOk = false; // false if the MPU6050 wasn't found: animals then show right away
+bool gyroOk = false;
 unsigned long lastGyroCheck = 0;
-float openX, openY, openZ; // direction of gravity when the klep is open
+float openX, openY, openZ;
 bool klepClosed = false;
-unsigned long klepChangeSince = 0; // when a different position was first seen (0 = none)
+unsigned long klepChangeSince = 0;
 
-// Books scanned while the klep is open: all shown, in order, once the klep closes
 #define MAX_PENDING 10
 String pendingAnimals[MAX_PENDING];
 uint8_t pendingUids[MAX_PENDING][7];
@@ -44,20 +37,17 @@ int pendingCount = 0;
 uint8_t lastUid[7];
 uint8_t lastUidLength = 0;
 
-// Wi-Fi network made by the ESP32 (phone connects to it, open http://192.168.4.1)
 const char *wifiName = "Boektopia-Animals";
 const char *wifiPassword = "Boektopia2026";
 WebServer server(80);
-unsigned long animalScans = 0; // tags scanned that contained an animal
+unsigned long animalScans = 0;
 
-// UIDs of tags that already showed their animal. Each tag shows only once.
-// The list lives in memory, so restarting the ESP32 clears it.
 #define MAX_TAGS 100
 uint8_t savedUids[MAX_TAGS][7];
 uint8_t savedUidLengths[MAX_TAGS];
 int savedCount = 0;
 
-bool allAnimalsFree() // list is full: no more animals are shown
+bool allAnimalsFree()
 {
   return savedCount >= MAX_TAGS;
 }
@@ -77,23 +67,18 @@ void saveUid(uint8_t *uid, uint8_t uidLength)
   savedCount++;
 }
 
-// The display page sends "busy" while an animal is on screen and "idle" when
-// it's back to "Scan a tag...". The phone page uses this to show
-// "Wacht tot de klep vrij is."
-#define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
+#define DISPLAY_BUSY_MAX_MS 60000
 bool displayBusy = false;
 unsigned long displayBusySince = 0;
 String displayLine = "";
 
-// Start over: forget all scanned tags and set the counter back to 0.
-// Works at any moment, also before all 100 animals are free.
 void resetInstallation()
 {
   savedCount = 0;
   animalScans = 0;
-  lastUidLength = 0; // a tag still on the reader is read again
+  lastUidLength = 0;
   displayBusy = false;
-  pendingCount = 0; // forget books that were waiting for the klep to close
+  pendingCount = 0;
 }
 
 bool isPending(uint8_t *uid, uint8_t uidLength)
@@ -104,7 +89,6 @@ bool isPending(uint8_t *uid, uint8_t uidLength)
   return false;
 }
 
-// Add a scanned book to the waiting list (once per tag)
 void addPending(uint8_t *uid, uint8_t uidLength, String animal)
 {
   if (isPending(uid, uidLength) || pendingCount >= MAX_PENDING)
@@ -115,24 +99,20 @@ void addPending(uint8_t *uid, uint8_t uidLength, String animal)
   pendingCount++;
 }
 
-// Show every waiting animal: send them to the display (it plays them one
-// after another) and count them
 void showPending()
 {
   for (int i = 0; i < pendingCount; i++)
   {
     if (isSaved(pendingUids[i], pendingUidLengths[i]) || allAnimalsFree())
       continue;
-    saveUid(pendingUids[i], pendingUidLengths[i]); // this tag won't show again
-    Serial.print("ANIMAL:"); // marks the line as an animal for the display
+    saveUid(pendingUids[i], pendingUidLengths[i]);
+    Serial.print("ANIMAL:");
     Serial.println(pendingAnimals[i]);
-    animalScans++; // every animal is shown now (queued if one is playing), so count it
+    animalScans++;
   }
   pendingCount = 0;
 }
 
-// The button is caught with an interrupt, so a press is never missed,
-// even while the reader is busy waiting for a tag
 volatile bool buttonPressed = false;
 volatile unsigned long lastButtonPress = 0;
 
@@ -152,7 +132,7 @@ void checkButton()
     return;
   buttonPressed = false;
   resetInstallation();
-  Serial.println("RESET"); // tells the display to empty its queue too
+  Serial.println("RESET");
 }
 
 void readDisplay()
@@ -174,7 +154,6 @@ void readDisplay()
       }
       else if (displayLine == "reset")
       {
-        // Reset button on the display: forget all scanned tags, counter back to 0
         resetInstallation();
       }
       displayLine = "";
@@ -188,7 +167,6 @@ void readDisplay()
     displayBusy = false;
 }
 
-// How far (in degrees) the klep is tilted away from its open position
 float klepAngle(sensors_event_t &a)
 {
   float x = a.acceleration.x, y = a.acceleration.y, z = a.acceleration.z;
@@ -199,7 +177,6 @@ float klepAngle(sensors_event_t &a)
   return acos(constrain(cosAngle, -1.0, 1.0)) * 180.0 / PI;
 }
 
-// Measure the open position: average of 20 readings (klep must be open and still)
 void calibrateOpen()
 {
   openX = openY = openZ = 0;
@@ -217,8 +194,6 @@ void calibrateOpen()
   openZ /= 20;
 }
 
-// Check the klep position (at most every GYRO_CHECK_MS, never blocks).
-// When it closes, the waiting animal is shown.
 void checkGyro()
 {
   if (!gyroOk || millis() - lastGyroCheck < GYRO_CHECK_MS)
@@ -233,7 +208,6 @@ void checkGyro()
     klepChangeSince = 0;
     return;
   }
-  // New position: only accept it once it has held for KLEP_STABLE_MS
   if (klepChangeSince == 0)
   {
     klepChangeSince = millis();
@@ -250,7 +224,6 @@ void checkGyro()
     showPending();
 }
 
-// Small page for the phone: shows the count and refreshes it every second
 const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -277,8 +250,6 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
   async function update() {
     try {
       const res = await fetch('/count', { cache: 'no-store' });
-      // Answer looks like "12,1,0": count, 1 if an animation is playing,
-      // 1 if all 100 animals are free (list full)
       const [count, busy, full] = (await res.text()).split(',');
       document.getElementById('count').textContent = count;
       document.getElementById('message').textContent =
@@ -293,7 +264,6 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 </body></html>
 )HTML";
 
-// Answer the phone while waiting, so the page stays responsive
 void waitAndServe(unsigned long ms)
 {
   unsigned long start = millis();
@@ -307,16 +277,15 @@ void waitAndServe(unsigned long ms)
   }
 }
 
-// Hardware-reset the PN532 so it's in a clean state
 void resetReader()
 {
-  nfc.begin(); // pulses the RESET pin
+  nfc.begin();
   nfc.SAMConfig();
 }
 void setup()
 {
   Serial.begin(115200);
-  esp_log_level_set("*", ESP_LOG_NONE); // no Wi-Fi/system messages on Serial
+  esp_log_level_set("*", ESP_LOG_NONE);
   delay(2000);
 
   Serial.println("Starting ESP32-S3...");
@@ -345,7 +314,6 @@ void setup()
 
   Wire.begin(SDA_PIN, SCL_PIN);
 
-  // Gyroscope: if it's missing, say so and carry on without it
   Wire1.begin(GYRO_SDA_PIN, GYRO_SCL_PIN);
   Serial.println("Starting MPU6050...");
   gyroOk = mpu.begin(MPU6050_I2CADDR_DEFAULT, &Wire1);
@@ -355,7 +323,7 @@ void setup()
     mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
     mpu.setGyroRange(MPU6050_RANGE_500_DEG);
     mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
-    delay(100); // let the filter settle
+    delay(100);
     calibrateOpen();
     Serial.println("Klep open position saved.");
   }
@@ -365,7 +333,6 @@ void setup()
     Serial.println("Animals will show right away, without waiting for the klep.");
   }
 
-  // Watchdog: reboot the board if loop() ever stops running
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   esp_task_wdt_config_t wdtConfig = {
       .timeout_ms = WATCHDOG_SECONDS * 1000,
@@ -381,7 +348,7 @@ void setup()
 }
 void loop()
 {
-  esp_task_wdt_reset(); // tell the watchdog we're still alive
+  esp_task_wdt_reset();
   server.handleClient();
   readDisplay();
   checkButton();
@@ -398,7 +365,6 @@ void loop()
     resetReader();
     return;
   }
-  // Same tag still on the reader: don't print it again
   if (uidLength == lastUidLength &&
       memcmp(uid, lastUid, uidLength) == 0)
   {
@@ -407,13 +373,11 @@ void loop()
   }
   memcpy(lastUid, uid, uidLength);
   lastUidLength = uidLength;
-  // Already shown before, or all 100 animals are free: show nothing, don't count
   if (isSaved(uid, uidLength) || allAnimalsFree())
   {
     waitAndServe(300);
     return;
   }
-  // Read NFC tag memory
   uint8_t memory[512] = {0};
   uint8_t pageData[4];
   int total = 0;
@@ -423,16 +387,13 @@ void loop()
       break;
     memcpy(memory + total, pageData, 4);
     total += 4;
-    // 0xFE = end of NDEF data, no need to read further
     if (memchr(pageData, 0xFE, 4))
       break;
   }
-  // Search for NDEF Text Record
   for (int i = 1; i < total - 7; i++)
   {
     if (memory[i] == 0x54)
     {
-      // NDEF Text Record payload
       int payloadLength = memory[i - 1];
       int languageLength = memory[i + 1] & 0x3F;
       int textStart = i + 2 + languageLength;
@@ -447,11 +408,9 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
-      // Remember the animal; it's shown once the klep closes
-      // (every book scanned before closing is shown)
       addPending(uid, uidLength, text);
       if (!gyroOk)
-        showPending(); // no gyroscope: show right away, like before
+        showPending();
       else
       {
         Serial.print("Book scanned: ");
