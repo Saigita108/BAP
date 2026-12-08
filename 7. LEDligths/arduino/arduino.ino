@@ -59,6 +59,7 @@ void saveUid(uint8_t *uid, uint8_t uidLength)
 // "Wacht tot de klep vrij is."
 #define DISPLAY_BUSY_MAX_MS 60000 // safety: forget "busy" if the display goes quiet
 bool displayBusy = false;
+String currentAnimal = ""; // the animal on screen, sent by the display as "busy:kitsune"
 unsigned long displayBusySince = 0;
 String displayLine = "";
 
@@ -70,6 +71,7 @@ void resetInstallation()
   animalScans = 0;
   lastUidLength = 0; // a tag still on the reader is read again
   displayBusy = false;
+  currentAnimal = "";
 }
 
 // The button is caught with an interrupt, so a press is never missed,
@@ -104,10 +106,13 @@ void readDisplay()
     if (c == '\n')
     {
       displayLine.trim();
-      if (displayLine == "busy")
+      if (displayLine.startsWith("busy"))
       {
+        // "busy:kitsune" = an animal is playing, and which one
         displayBusy = true;
         displayBusySince = millis();
+        currentAnimal = displayLine.length() > 5 ? displayLine.substring(5) : "";
+        currentAnimal.toLowerCase();
       }
       else if (displayLine == "idle")
       {
@@ -120,7 +125,7 @@ void readDisplay()
       }
       displayLine = "";
     }
-    else if (displayLine.length() < 16)
+    else if (displayLine.length() < 40)
     {
       displayLine += c;
     }
@@ -137,19 +142,42 @@ void setColor(int red, int green, int blue)
   analogWrite(BLUE_PIN, blue);
 }
 
-// Lights follow the display: green while the idle animation plays,
-// red while an animal is playing
-int lightsState = -1; // -1 = not set yet, 0 = idle (green), 1 = animal (red)
+// Lights follow the display: each animal has its own colour
+struct AnimalColor
+{
+  const char *name;
+  int red, green, blue;
+};
+AnimalColor animalColors[] = {
+    {"kitsune", 255, 20, 100},  // pink
+    {"pegasus", 255, 70, 0},    // orange
+    {"zeepaard", 0, 200, 150},  // green-blue
+    {"jackalope", 0, 20, 170},  // darker, saturated blue
+};
+#define IDLE_COLOR 255, 140, 60     // idle animation: warm white
+#define UNKNOWN_COLOR 255, 255, 255 // an animal without its own colour: white
+
+String lightsShown = "-"; // what the LEDs show now ("-" = nothing yet)
 void updateLights()
 {
-  int state = displayBusy ? 1 : 0;
-  if (state == lightsState)
+  String want = displayBusy ? currentAnimal : "idle";
+  if (want == lightsShown)
     return; // only change the LEDs when something changed
-  lightsState = state;
-  if (displayBusy)
-    setColor(255, 0, 0); // red: animal playing
-  else
-    setColor(0, 255, 0); // green: idle animation
+  lightsShown = want;
+  if (!displayBusy)
+  {
+    setColor(IDLE_COLOR);
+    return;
+  }
+  for (AnimalColor &c : animalColors)
+  {
+    if (currentAnimal == c.name)
+    {
+      setColor(c.red, c.green, c.blue);
+      return;
+    }
+  }
+  setColor(UNKNOWN_COLOR);
 }
 
 // Small page for the phone: shows the count and refreshes it every second
@@ -226,7 +254,7 @@ void setup()
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), onButton, FALLING);
 
-  // LED strip: start green (idle)
+  // LED strip: start with the idle colour
   pinMode(RED_PIN, OUTPUT);
   pinMode(GREEN_PIN, OUTPUT);
   pinMode(BLUE_PIN, OUTPUT);

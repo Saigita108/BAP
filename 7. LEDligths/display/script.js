@@ -40,6 +40,7 @@ let idleTimer = null;
 let fadeTimer = null;
 let pauseTimer = null;
 let busy = false; // true while an animal is on screen (until the idle animation is back)
+let current = ''; // the animal on screen, sent to the board for the LED colour
 // Animals scanned while another one was playing; shown one by one afterwards
 const queue = [];
 
@@ -123,7 +124,8 @@ async function showAnimal(text) {
     return;
   }
   busy = true;
-  tellBoard('busy');
+  current = slug(text);
+  tellBoard('busy:' + current); // the board picks the LED colour for this animal
   const media = await findMedia(text);
   clearTimeout(idleTimer);
   // No video: go back to the waiting screen after SHOW_SECONDS
@@ -210,7 +212,7 @@ async function open(port) {
   document.body.classList.add('connected');
   statusEl.textContent = 'Connected';
   writer = port.writable.getWriter();
-  tellBoard(busy ? 'busy' : 'idle');
+  tellBoard(busy ? 'busy:' + current : 'idle');
   readLoop(port);
 }
 
@@ -241,7 +243,7 @@ function useRelay() {
     const ok = e.data === 'connected';
     document.body.classList.toggle('connected', ok);
     statusEl.textContent = ok ? 'Connected (via laptop)' : 'Board not found — plug it into the laptop';
-    if (ok) tellBoard(busy ? 'busy' : 'idle');
+    if (ok) tellBoard(busy ? 'busy:' + current : 'idle');
   });
   events.onerror = () => {
     document.body.classList.remove('connected');
