@@ -1,0 +1,119 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: "Arima", cursive;
+    color: #fbf3e6;
+    background: #2e2950 url("../assets/background.png") center / cover no-repeat;
+}
+
+.screen {
+    height: 100vh;
+    height: 100dvh;
+    padding:
+        max(5vh, env(safe-area-inset-top))
+        max(3vw, env(safe-area-inset-right))
+        max(3vh, env(safe-area-inset-bottom))
+        max(3vw, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+}
+
+.progress {
+    flex-shrink: 0;
+    padding-bottom: 3vh;
+    border-bottom: max(2px, 0.5vh) solid #6f5fb5;
+}
+
+.progress__labels {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.5vh;
+    font-size: min(5vh, 3vw);
+}
+
+.progress__found {
+    font-weight: 600;
+}
+
+.progress__bar {
+    height: min(6.5vh, 4vw);
+    padding: min(0.9vh, 0.6vw);
+    background: #fff;
+    border-radius: min(1.6vh, 1vw);
+}
+
+.progress__fill {
+    height: 100%;
+    background: #665ba0;
+    border-radius: min(1vh, 0.6vw);
+}
+
+.prompt {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    text-align: center;
+}
+
+.prompt h1 {
+    font-size: min(7vh, 4.5vw);
+    font-weight: 600;
+}
+
+.prompt__visual {
+    position: relative;
+}
+
+.prompt__hourglass {
+    display: block;
+    height: min(23vh, 15vw);
+    width: auto;
+    animation: hourglass-turn 10s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .prompt__hourglass {
+        animation: none;
+    }
+}
+
+.prompt__hint {
+    font-size: min(5vh, 3.2vw);
+    font-weight: 600;
+}
+
+/* 45° turn (0.4s), then 1s pause — 8 steps = one full turn */
+@keyframes hourglass-turn {
+    0% { transform: rotate(0deg); }
+    3.57% { transform: rotate(45deg); }
+    12.5% { transform: rotate(45deg); }
+    16.07% { transform: rotate(90deg); }
+    25% { transform: rotate(90deg); }
+    28.57% { transform: rotate(135deg); }
+    37.5% { transform: rotate(135deg); }
+    41.07% { transform: rotate(180deg); }
+    50% { transform: rotate(180deg); }
+    53.57% { transform: rotate(225deg); }
+    62.5% { transform: rotate(225deg); }
+    66.07% { transform: rotate(270deg); }
+    75% { transform: rotate(270deg); }
+    78.57% { transform: rotate(315deg); }
+    87.5% { transform: rotate(315deg); }
+    91.07% { transform: rotate(360deg); }
+    100% { transform: rotate(360deg); }
+}
