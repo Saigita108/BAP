@@ -88,7 +88,7 @@ function boardRelay() {
         req.on('data', c => { body += c; });
         req.on('end', () => {
           const msg = body.trim();
-          if (['busy', 'idle', 'reset'].includes(msg) && port && port.isOpen) port.write(msg + '\n');
+          if (/^(busy(:[a-z0-9-]+)?|idle|reset)$/.test(msg) && port && port.isOpen) port.write(msg + '\n');
           res.end('ok');
         });
       });
@@ -97,7 +97,7 @@ function boardRelay() {
 }
 
 export default defineConfig({
-  root: '6. gyroscope/display',
+  root: '7. LEDligths/display',
   server: { host: true }, // also reachable from other devices on the same Wi-Fi
   plugins: [boardRelay()],
 });
