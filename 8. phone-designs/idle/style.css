@@ -16,8 +16,6 @@ body {
     background: #2e2950 url("../assets/background.png") center / cover no-repeat;
 }
 
-/* Everything scales with the screen height (landscape phone = short screen),
-   capped by width so nothing overflows on narrow screens. */
 .screen {
     height: 100vh;
     height: 100dvh;
@@ -30,7 +28,6 @@ body {
     flex-direction: column;
 }
 
-/* Progress */
 .progress {
     flex-shrink: 0;
     padding-bottom: 3vh;
@@ -63,7 +60,6 @@ body {
     border-radius: min(1vh, 0.6vw);
 }
 
-/* Prompt */
 .prompt {
     flex: 1;
     min-height: 0;
