@@ -83,9 +83,37 @@ body {
     display: block;
     height: min(23vh, 15vw);
     width: auto;
+    animation: hourglass-turn 10s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .prompt__hourglass {
+        animation: none;
+    }
 }
 
 .prompt__hint {
     font-size: min(5vh, 3.2vw);
     font-weight: 600;
+}
+
+/* 45° turn (0.4s), then 1s pause — 8 steps = one full turn */
+@keyframes hourglass-turn {
+    0% { transform: rotate(0deg); }
+    3.57% { transform: rotate(45deg); }
+    12.5% { transform: rotate(45deg); }
+    16.07% { transform: rotate(90deg); }
+    25% { transform: rotate(90deg); }
+    28.57% { transform: rotate(135deg); }
+    37.5% { transform: rotate(135deg); }
+    41.07% { transform: rotate(180deg); }
+    50% { transform: rotate(180deg); }
+    53.57% { transform: rotate(225deg); }
+    62.5% { transform: rotate(225deg); }
+    66.07% { transform: rotate(270deg); }
+    75% { transform: rotate(270deg); }
+    78.57% { transform: rotate(315deg); }
+    87.5% { transform: rotate(315deg); }
+    91.07% { transform: rotate(360deg); }
+    100% { transform: rotate(360deg); }
 }
