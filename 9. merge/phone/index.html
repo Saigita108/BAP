@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Boektopia</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Idle: the big screen plays the idle animation -->
+    <main class="screen is-shown" data-screen="idle">
+        <header class="progress">
+            <div class="progress__labels">
+                <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
+                <span class="progress__left">nog <span class="js-left">100</span> te gaan</span>
+            </div>
+            <div class="progress__bar"><div class="progress__fill js-fill"></div></div>
+        </header>
+        <section class="prompt">
+            <h1>Magisch boek?</h1>
+            <div class="prompt__visual">
+                <img src="assets/Arrow.svg" alt="" class="prompt__arrow">
+                <img src="assets/klep.png" alt="Klep" class="prompt__klep">
+            </div>
+            <p class="prompt__hint">Hier in de klep!</p>
+        </section>
+    </main>
+
+    <!-- Active: a new animal was found (5 seconds) -->
+    <main class="screen screen--active" data-screen="active">
+        <section class="found">
+            <h1>Jippie! Gevonden!</h1>
+            <div class="found__count">
+                <img src="assets/stars-left.svg" alt="" class="found__stars">
+                <span class="found__number js-active-number">0</span>
+                <img src="assets/stars-right.svg" alt="" class="found__stars">
+            </div>
+        </section>
+        <footer class="progress">
+            <p class="progress__total">van de 100</p>
+            <div class="progress__bar"><div class="progress__fill js-active-fill"></div></div>
+        </footer>
+    </main>
+
+    <!-- Waiting: the animal is playing on the big screen -->
+    <main class="screen" data-screen="waiting">
+        <header class="progress">
+            <div class="progress__labels">
+                <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
+                <span class="progress__left">nog <span class="js-left">100</span> te gaan</span>
+            </div>
+            <div class="progress__bar"><div class="progress__fill js-fill"></div></div>
+        </header>
+        <section class="prompt">
+            <h1>Even wachten...</h1>
+            <div class="prompt__visual">
+                <img src="assets/hourglass.png" alt="Zandloper" class="prompt__hourglass">
+            </div>
+            <p class="prompt__hint">Kijk, daar is het dier!</p>
+        </section>
+    </main>
+
+    <!-- Error: the klep closed without a magic book (8 seconds) -->
+    <main class="screen" data-screen="error-book">
+        <header class="progress">
+            <div class="progress__labels">
+                <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
+                <span class="progress__left">nog <span class="js-left">100</span> te gaan</span>
+            </div>
+            <div class="progress__bar"><div class="progress__fill js-fill"></div></div>
+        </header>
+        <section class="prompt">
+            <h1>Oeps! Dit klopt niet...</h1>
+            <div class="prompt__visual">
+                <img src="assets/wrong-book.png" alt="Verkeerd boek" class="prompt__book">
+            </div>
+            <p class="prompt__hint">Zoek een magisch boek!</p>
+        </section>
+    </main>
+
+    <!-- Win: all 100 animals are free -->
+    <main class="screen" data-screen="win">
+        <header class="progress">
+            <div class="progress__labels">
+                <span class="progress__found">100 van de 100 gevonden</span>
+                <span class="progress__left">Klaar!</span>
+            </div>
+            <div class="progress__bar"><div class="progress__fill" style="width: 100%"></div></div>
+        </header>
+        <section class="prompt">
+            <h1>Hoera!</h1>
+            <div class="prompt__visual">
+                <img src="assets/medal.png" alt="Medaille" class="prompt__medal">
+            </div>
+            <p class="prompt__hint">Alle dieren zijn vrij!</p>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
