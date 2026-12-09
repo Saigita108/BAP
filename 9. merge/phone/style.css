@@ -49,10 +49,7 @@ body::before {
     height: 100vh;
     height: 100dvh;
     padding:
-        max(5vh, env(safe-area-inset-top))
-        max(3vw, env(safe-area-inset-right))
-        max(3vh, env(safe-area-inset-bottom))
-        max(3vw, env(safe-area-inset-left));
+        max(5vh, env(safe-area-inset-top)) max(3vw, env(safe-area-inset-right)) max(3vh, env(safe-area-inset-bottom)) max(3vw, env(safe-area-inset-left));
     display: flex;
     flex-direction: column;
 }
@@ -214,9 +211,17 @@ body::before {
 }
 
 @keyframes ping {
-    0% { transform: scale(1); text-shadow: none; }
-    35% { transform: scale(1.35); text-shadow: 0 0 0.25em #ffd9a8; }
-    100% { transform: scale(1); text-shadow: none; }
+    0% {
+        transform: scale(1);
+    }
+
+    35% {
+        transform: scale(1.35);
+    }
+
+    100% {
+        transform: scale(1);
+    }
 }
 
 .found__stars {
@@ -232,6 +237,7 @@ body::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .prompt__hourglass,
     .found__number.ping {
         animation: none;
@@ -240,21 +246,71 @@ body::before {
 
 /* 45° turn, then a pause — 8 steps = one full turn */
 @keyframes hourglass-turn {
-    0% { transform: rotate(0deg); }
-    3.57% { transform: rotate(45deg); }
-    12.5% { transform: rotate(45deg); }
-    16.07% { transform: rotate(90deg); }
-    25% { transform: rotate(90deg); }
-    28.57% { transform: rotate(135deg); }
-    37.5% { transform: rotate(135deg); }
-    41.07% { transform: rotate(180deg); }
-    50% { transform: rotate(180deg); }
-    53.57% { transform: rotate(225deg); }
-    62.5% { transform: rotate(225deg); }
-    66.07% { transform: rotate(270deg); }
-    75% { transform: rotate(270deg); }
-    78.57% { transform: rotate(315deg); }
-    87.5% { transform: rotate(315deg); }
-    91.07% { transform: rotate(360deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+        transform: rotate(0deg);
+    }
+
+    3.57% {
+        transform: rotate(45deg);
+    }
+
+    12.5% {
+        transform: rotate(45deg);
+    }
+
+    16.07% {
+        transform: rotate(90deg);
+    }
+
+    25% {
+        transform: rotate(90deg);
+    }
+
+    28.57% {
+        transform: rotate(135deg);
+    }
+
+    37.5% {
+        transform: rotate(135deg);
+    }
+
+    41.07% {
+        transform: rotate(180deg);
+    }
+
+    50% {
+        transform: rotate(180deg);
+    }
+
+    53.57% {
+        transform: rotate(225deg);
+    }
+
+    62.5% {
+        transform: rotate(225deg);
+    }
+
+    66.07% {
+        transform: rotate(270deg);
+    }
+
+    75% {
+        transform: rotate(270deg);
+    }
+
+    78.57% {
+        transform: rotate(315deg);
+    }
+
+    87.5% {
+        transform: rotate(315deg);
+    }
+
+    91.07% {
+        transform: rotate(360deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
 }
