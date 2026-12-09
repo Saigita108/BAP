@@ -18,17 +18,34 @@ body {
     overflow: hidden;
 }
 
+html {
+    background: #2e2950;
+}
+
 body {
     font-family: "Arima", cursive;
     color: #fbf3e6;
+}
+
+/* Background on its own layer, a bit bigger than the screen, so it always
+   covers everything: also behind the notch and the bars in landscape */
+body::before {
+    content: "";
+    position: fixed;
+    inset: -60px;
+    z-index: -1;
     background: #2e2950 url("assets/background.jpg") center / cover no-repeat;
 }
 
-[hidden] {
-    display: none !important;
-}
-
+/* All screens lie on top of each other; only the one with .is-shown is visible.
+   Switching screens fades the old one out and the new one in. */
 .screen {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(0.97);
+    transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s linear 0.5s;
     height: 100vh;
     height: 100dvh;
     padding:
@@ -38,6 +55,13 @@ body {
         max(3vw, env(safe-area-inset-left));
     display: flex;
     flex-direction: column;
+}
+
+.screen.is-shown {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s;
 }
 
 /* ---------- Progress (top of idle, waiting, error-book, win) ---------- */
@@ -178,9 +202,21 @@ body {
 }
 
 .found__number {
+    display: inline-block;
     font-size: min(32vh, 20vw);
     font-weight: 600;
     line-height: 1;
+}
+
+/* "Ping": the new number pops in */
+.found__number.ping {
+    animation: ping 0.6s ease-out;
+}
+
+@keyframes ping {
+    0% { transform: scale(1); text-shadow: none; }
+    35% { transform: scale(1.35); text-shadow: 0 0 0.25em #ffd9a8; }
+    100% { transform: scale(1); text-shadow: none; }
 }
 
 .found__stars {
@@ -196,7 +232,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .prompt__hourglass {
+    .prompt__hourglass,
+    .found__number.ping {
         animation: none;
     }
 }

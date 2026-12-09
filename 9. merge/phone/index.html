@@ -8,7 +8,7 @@
 </head>
 <body>
     <!-- Idle: the big screen plays the idle animation -->
-    <main class="screen" data-screen="idle">
+    <main class="screen is-shown" data-screen="idle">
         <header class="progress">
             <div class="progress__labels">
                 <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
@@ -27,23 +27,23 @@
     </main>
 
     <!-- Active: a new animal was found (5 seconds) -->
-    <main class="screen screen--active" data-screen="active" hidden>
+    <main class="screen screen--active" data-screen="active">
         <section class="found">
             <h1>Jippie! Gevonden!</h1>
             <div class="found__count">
                 <img src="assets/stars-left.svg" alt="" class="found__stars">
-                <span class="found__number js-count">0</span>
+                <span class="found__number js-active-number">0</span>
                 <img src="assets/stars-right.svg" alt="" class="found__stars">
             </div>
         </section>
         <footer class="progress">
             <p class="progress__total">van de 100</p>
-            <div class="progress__bar"><div class="progress__fill js-fill"></div></div>
+            <div class="progress__bar"><div class="progress__fill js-active-fill"></div></div>
         </footer>
     </main>
 
     <!-- Waiting: the animal is playing on the big screen -->
-    <main class="screen" data-screen="waiting" hidden>
+    <main class="screen" data-screen="waiting">
         <header class="progress">
             <div class="progress__labels">
                 <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
@@ -61,7 +61,7 @@
     </main>
 
     <!-- Error: the klep closed without a magic book (8 seconds) -->
-    <main class="screen" data-screen="error-book" hidden>
+    <main class="screen" data-screen="error-book">
         <header class="progress">
             <div class="progress__labels">
                 <span class="progress__found"><span class="js-count">0</span> van de 100 gevonden</span>
@@ -79,7 +79,7 @@
     </main>
 
     <!-- Win: all 100 animals are free -->
-    <main class="screen" data-screen="win" hidden>
+    <main class="screen" data-screen="win">
         <header class="progress">
             <div class="progress__labels">
                 <span class="progress__found">100 van de 100 gevonden</span>
