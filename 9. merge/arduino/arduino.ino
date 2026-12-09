@@ -346,21 +346,20 @@ void sendState()
                   (errorActive() ? ",1" : ",0"));
 }
 
+// The whole phone page (screens, pictures and font) is one file,
+// so the phone only has to ask once
+void sendPhonePage()
+{
+  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "text/html", (const char *)PHONE_PAGE, PHONE_PAGE_LEN);
+}
+
 void setupPhonePages()
 {
-  server.on("/", []()
-            {
-    server.sendHeader("Content-Encoding", "gzip");
-    server.sendHeader("Cache-Control", "no-store");
-    server.send_P(200, "text/html", (const char *)PHONE_PAGE, PHONE_PAGE_LEN); });
-  for (const PhoneAsset &asset : PHONE_ASSETS)
-  {
-    server.on(asset.path, [&asset]()
-              {
-      server.sendHeader("Cache-Control", "max-age=86400");
-      server.send_P(200, asset.type, (const char *)asset.data, asset.length); });
-  }
+  server.on("/", sendPhonePage);
   server.on("/state", sendState);
+  server.onNotFound(sendPhonePage); // any other address on the ESP also opens the page
 }
 
 // Answer the phone while waiting, so the page stays responsive
