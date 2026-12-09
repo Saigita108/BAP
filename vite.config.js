@@ -97,7 +97,7 @@ function boardRelay() {
 }
 
 export default defineConfig({
-  root: '7. LEDligths/display',
+  root: '9. merge/display',
   server: { host: true }, // also reachable from other devices on the same Wi-Fi
   plugins: [boardRelay()],
 });

@@ -1,0 +1,223 @@
+/* The phone has no internet on the ESP32 Wi-Fi, so the font comes from the ESP32 too */
+@font-face {
+    font-family: "Arima";
+    src: url("assets/arima.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: "Arima", cursive;
+    color: #fbf3e6;
+    background: #2e2950 url("assets/background.jpg") center / cover no-repeat;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.screen {
+    height: 100vh;
+    height: 100dvh;
+    padding:
+        max(5vh, env(safe-area-inset-top))
+        max(3vw, env(safe-area-inset-right))
+        max(3vh, env(safe-area-inset-bottom))
+        max(3vw, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------- Progress (top of idle, waiting, error-book, win) ---------- */
+.progress {
+    flex-shrink: 0;
+    padding-bottom: 3vh;
+    border-bottom: max(2px, 0.5vh) solid #6f5fb5;
+}
+
+.progress__labels {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.5vh;
+    font-size: min(5vh, 3vw);
+}
+
+.progress__found {
+    font-weight: 600;
+}
+
+.progress__bar {
+    height: min(6.5vh, 4vw);
+    padding: min(0.9vh, 0.6vw);
+    background: #fff;
+    border-radius: min(1.6vh, 1vw);
+}
+
+.progress__fill {
+    width: 0;
+    height: 100%;
+    background: #665ba0;
+    border-radius: min(1vh, 0.6vw);
+    transition: width 0.6s ease;
+}
+
+/* ---------- Prompt (middle of idle, waiting, error-book, win) ---------- */
+.prompt {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    text-align: center;
+}
+
+.prompt h1 {
+    font-size: min(7vh, 4.5vw);
+    font-weight: 600;
+}
+
+.prompt__visual {
+    position: relative;
+}
+
+.prompt__hint {
+    font-size: min(5vh, 3.2vw);
+    font-weight: 600;
+}
+
+/* idle */
+.prompt__klep {
+    display: block;
+    height: min(25vh, 16vw);
+    width: auto;
+}
+
+.prompt__arrow {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    width: min(20vh, 13vw);
+    margin-right: min(9vh, 6vw);
+    height: auto;
+    transform: translateY(-50%);
+}
+
+/* waiting */
+.prompt__hourglass {
+    display: block;
+    height: min(23vh, 15vw);
+    width: auto;
+    animation: hourglass-turn 10s ease-in-out infinite;
+}
+
+/* error-book */
+.prompt__book {
+    display: block;
+    height: min(30vh, 19vw);
+    width: auto;
+    transform: rotate(-20deg);
+}
+
+/* win */
+.prompt__medal {
+    display: block;
+    height: min(28vh, 18vw);
+    width: auto;
+    transform: rotate(24deg);
+}
+
+/* ---------- Active ---------- */
+.screen--active {
+    padding-top: max(4vh, env(safe-area-inset-top));
+    padding-bottom: max(4vh, env(safe-area-inset-bottom));
+}
+
+.screen--active .progress {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.found {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    border-top: max(2px, 0.5vh) solid #6f5fb5;
+    padding-top: 3vh;
+}
+
+.found h1 {
+    font-size: min(10vh, 6.5vw);
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.found__count {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: min(8vh, 5vw);
+}
+
+.found__number {
+    font-size: min(32vh, 20vw);
+    font-weight: 600;
+    line-height: 1;
+}
+
+.found__stars {
+    height: min(30vh, 19vw);
+    width: auto;
+}
+
+.progress__total {
+    text-align: right;
+    font-size: min(5vh, 3vw);
+    font-weight: 600;
+    margin-bottom: 1.5vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .prompt__hourglass {
+        animation: none;
+    }
+}
+
+/* 45° turn, then a pause — 8 steps = one full turn */
+@keyframes hourglass-turn {
+    0% { transform: rotate(0deg); }
+    3.57% { transform: rotate(45deg); }
+    12.5% { transform: rotate(45deg); }
+    16.07% { transform: rotate(90deg); }
+    25% { transform: rotate(90deg); }
+    28.57% { transform: rotate(135deg); }
+    37.5% { transform: rotate(135deg); }
+    41.07% { transform: rotate(180deg); }
+    50% { transform: rotate(180deg); }
+    53.57% { transform: rotate(225deg); }
+    62.5% { transform: rotate(225deg); }
+    66.07% { transform: rotate(270deg); }
+    75% { transform: rotate(270deg); }
+    78.57% { transform: rotate(315deg); }
+    87.5% { transform: rotate(315deg); }
+    91.07% { transform: rotate(360deg); }
+    100% { transform: rotate(360deg); }
+}
