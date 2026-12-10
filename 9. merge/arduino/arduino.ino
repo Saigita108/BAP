@@ -26,6 +26,7 @@
 #define CLOSED_ANGLE 30 // klep counts as closed when tilted more than this
 #define OPEN_ANGLE 15   // ...and as open again when back under this
 #define KLEP_STABLE_MS 100
+#define GYRO_RETRY_MS 3000 // gyroscope not found: try again this often
 // RGB LED strip pins
 #define RED_PIN 39
 #define GREEN_PIN 40
@@ -40,16 +41,17 @@ uint8_t lastUidLength = 0;
 Adafruit_MPU6050 mpu;
 bool gyroOk = false;
 unsigned long lastGyroCheck = 0;
+unsigned long lastGyroRetry = 0;
 float openX, openY, openZ; // direction of gravity while the klep is open
 bool klepClosed = false;
 unsigned long klepChangeSince = 0;
 
-// Books scanned while the klep is open: their animals are shown once it closes
-#define MAX_PENDING 10
-String pendingAnimals[MAX_PENDING];
-uint8_t pendingUids[MAX_PENDING][7];
-uint8_t pendingUidLengths[MAX_PENDING];
-int pendingCount = 0;
+// The last book scanned while the klep is open: its animal is shown once the klep closes.
+// Scanning another book before closing replaces it, so only the LAST book counts.
+bool hasPending = false;
+String pendingAnimal = "";
+uint8_t pendingUid[7];
+uint8_t pendingUidLength = 0;
 
 // Wi-Fi network made by the ESP32 (phone connects to it, open http://192.168.4.1)
 const char *wifiName = "Boektopia-Animals";
@@ -105,47 +107,34 @@ void resetInstallation()
   lastUidLength = 0; // a tag still on the reader is read again
   displayBusy = false;
   currentAnimal = "";
-  pendingCount = 0;
+  hasPending = false;
   errorShowing = false;
 }
 
-bool isPending(uint8_t *uid, uint8_t uidLength)
+// Remember this book as the one to show; it replaces any book scanned before it
+void setPending(uint8_t *uid, uint8_t uidLength, String animal)
 {
-  for (int i = 0; i < pendingCount; i++)
-    if (pendingUidLengths[i] == uidLength && memcmp(pendingUids[i], uid, uidLength) == 0)
-      return true;
-  return false;
+  pendingAnimal = animal;
+  memcpy(pendingUid, uid, uidLength);
+  pendingUidLength = uidLength;
+  hasPending = true;
 }
 
-void addPending(uint8_t *uid, uint8_t uidLength, String animal)
-{
-  if (isPending(uid, uidLength) || pendingCount >= MAX_PENDING)
-    return;
-  pendingAnimals[pendingCount] = animal;
-  memcpy(pendingUids[pendingCount], uid, uidLength);
-  pendingUidLengths[pendingCount] = uidLength;
-  pendingCount++;
-}
-
-// Send the waiting animals to the display and count them.
-// Returns how many animals were really shown.
+// Send the waiting animal to the display and count it.
+// Returns how many animals were really shown (0 or 1).
 int showPending()
 {
-  int shown = 0;
-  for (int i = 0; i < pendingCount; i++)
-  {
-    if (isSaved(pendingUids[i], pendingUidLengths[i]) || allAnimalsFree())
-      continue;
-    saveUid(pendingUids[i], pendingUidLengths[i]);
-    Serial.print("ANIMAL:"); // marks the line as an animal for the display
-    Serial.println(pendingAnimals[i]);
-    animalScans++;
-    shown++;
-  }
-  pendingCount = 0;
-  if (shown > 0)
-    errorShowing = false; // a real animal: no error
-  return shown;
+  if (!hasPending)
+    return 0;
+  hasPending = false;
+  if (isSaved(pendingUid, pendingUidLength) || allAnimalsFree())
+    return 0;
+  saveUid(pendingUid, pendingUidLength);
+  Serial.print("ANIMAL:"); // marks the line as an animal for the display
+  Serial.println(pendingAnimal);
+  animalScans++;
+  errorShowing = false; // a real animal: no error
+  return 1;
 }
 
 // The button is caught with an interrupt, so a press is never missed,
@@ -239,9 +228,36 @@ void calibrateOpen()
   openZ /= 20;
 }
 
+// Connect to the gyroscope and remember the open position of the klep
+bool startGyro()
+{
+  if (!mpu.begin(MPU6050_I2CADDR_DEFAULT, &Wire1))
+    return false;
+  mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
+  mpu.setGyroRange(MPU6050_RANGE_500_DEG);
+  mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
+  delay(100);
+  calibrateOpen();
+  klepClosed = false;
+  klepChangeSince = 0;
+  return true;
+}
+
 void checkGyro()
 {
-  if (!gyroOk || millis() - lastGyroCheck < GYRO_CHECK_MS)
+  // No gyroscope: keep trying. Animals are NOT shown until it works,
+  // because only closing the klep may show an animal.
+  if (!gyroOk)
+  {
+    if (millis() - lastGyroRetry < GYRO_RETRY_MS)
+      return;
+    lastGyroRetry = millis();
+    gyroOk = startGyro();
+    Serial.println(gyroOk ? "MPU6050 connected! Klep open position saved."
+                          : "MPU6050 not found! Check SDA=11, SCL=12, VCC and GND. No animals until it works.");
+    return;
+  }
+  if (millis() - lastGyroCheck < GYRO_CHECK_MS)
     return;
   lastGyroCheck = millis();
   sensors_event_t a, g, temp;
@@ -267,7 +283,7 @@ void checkGyro()
   Serial.println(" degrees");
   if (!klepClosed)
     return;
-  // Klep closed: show the animals of the books that were scanned.
+  // Klep closed: show the animal of the last book that was scanned.
   // No (new) magic book scanned? Then the phone shows the error screen.
   if (showPending() == 0 && !allAnimalsFree())
   {
@@ -419,22 +435,10 @@ void setup()
 
   Wire1.begin(GYRO_SDA_PIN, GYRO_SCL_PIN);
   Serial.println("Starting MPU6050...");
-  gyroOk = mpu.begin(MPU6050_I2CADDR_DEFAULT, &Wire1);
-  if (gyroOk)
-  {
-    Serial.println("MPU6050 connected!");
-    mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
-    mpu.setGyroRange(MPU6050_RANGE_500_DEG);
-    mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
-    delay(100);
-    calibrateOpen();
-    Serial.println("Klep open position saved.");
-  }
-  else
-  {
-    Serial.println("MPU6050 not found! Check SDA=11, SCL=12, VCC and GND.");
-    Serial.println("Animals will show right away, without waiting for the klep.");
-  }
+  gyroOk = startGyro();
+  lastGyroRetry = millis();
+  Serial.println(gyroOk ? "MPU6050 connected! Klep open position saved."
+                        : "MPU6050 not found! Check SDA=11, SCL=12, VCC and GND. No animals until it works.");
 
   // Watchdog: reboot the board if loop() ever stops running
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -520,16 +524,19 @@ void loop()
       {
         text += (char)memory[textStart + j];
       }
-      // The animal waits until the klep closes (no gyroscope: show it right away)
-      addPending(uid, uidLength, text);
-      if (!gyroOk)
-        showPending();
-      else
+      // The animal is NOT sent to the display yet: it waits until the gyroscope
+      // senses the klep closing. A book scanned earlier but not followed by
+      // closing the klep is dropped, so only the last book counts.
+      if (hasPending)
       {
-        Serial.print("Book scanned: ");
-        Serial.print(text);
-        Serial.println(", waiting for the klep to close");
+        Serial.print("Dropped ");
+        Serial.print(pendingAnimal);
+        Serial.println(" (klep was not closed)");
       }
+      setPending(uid, uidLength, text);
+      Serial.print("Book scanned: ");
+      Serial.print(text);
+      Serial.println(", waiting for the klep to close");
       break;
     }
   }

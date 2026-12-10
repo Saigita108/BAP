@@ -7,7 +7,6 @@ const IGNORE = ['scan nfc tag...', 'starting esp32-s3...', 'wi-fi started!', 'wi
 const img = document.getElementById('animal');
 const video = document.getElementById('video');
 const nameEl = document.getElementById('name');
-const idleVideo = document.getElementById('idle');
 const statusEl = document.getElementById('status');
 const stage = document.getElementById('stage');
 
@@ -33,6 +32,50 @@ function playMagic() {
   magic.play().catch(() => {});
 }
 
+// Idle animations: while nobody scans a tag, these play one after another in random order
+const IDLE_CLIPS = ['griffin', 'jackalope', 'kitsune', 'pegasus', 'zeepaard'].map(n => `idle/idle-${n}.mp4`);
+const idlePlayers = [...document.querySelectorAll('.idle-clip')];
+let idleActive = 0;   // index of the player that is visible
+let lastIdleClip = '';
+
+function randomIdleClip() {
+  const choices = IDLE_CLIPS.filter(c => c !== lastIdleClip); // never the same clip twice in a row
+  lastIdleClip = choices[Math.floor(Math.random() * choices.length)] || IDLE_CLIPS[0];
+  return lastIdleClip;
+}
+function activeIdle() { return idlePlayers[idleActive]; }
+function hiddenIdle() { return idlePlayers[1 - idleActive]; }
+
+// Load the next random clip in the hidden player, so the switch is instant
+function preloadNextIdle() {
+  const next = hiddenIdle();
+  next.src = randomIdleClip();
+  next.load();
+}
+
+// Current clip finished: show the preloaded one and prepare the one after it
+function nextIdle() {
+  const old = activeIdle();
+  idleActive = 1 - idleActive;
+  const now = activeIdle();
+  now.currentTime = 0;
+  now.play().catch(() => {});
+  now.classList.add('active');
+  old.classList.remove('active');
+  old.pause();
+  preloadNextIdle();
+}
+
+idlePlayers.forEach(p => {
+  p.addEventListener('ended', () => { if (p === activeIdle()) nextIdle(); });
+  // A clip that can't play: skip it instead of getting stuck
+  p.addEventListener('error', () => { if (p === activeIdle() && p.getAttribute('src')) setTimeout(nextIdle, 500); });
+});
+
+activeIdle().src = randomIdleClip();
+activeIdle().play().catch(() => {});
+preloadNextIdle();
+
 // How long an animal without a video stays on screen
 const SHOW_SECONDS = 10;
 const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
@@ -54,7 +97,7 @@ function tellBoard(state) {
   else if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
 }
 
-// Fade the current animal out, revealing the looping idle animation again
+// Fade the current animal out, revealing the idle animations again
 function resetToIdle() {
   clearTimeout(idleTimer);
   clearTimeout(fadeTimer);
@@ -65,7 +108,7 @@ function resetToIdle() {
     showAnimal(queue.shift());
     return;
   }
-  idleVideo.play().catch(() => {});
+  activeIdle().play().catch(() => {});
   document.body.classList.remove('showing');
   fadeTimer = setTimeout(() => {
     clearStage();
@@ -159,7 +202,7 @@ async function showAnimal(text) {
   // Once the animal covers the screen, pause the idle video to save the laptop some work
   clearTimeout(pauseTimer);
   pauseTimer = setTimeout(() => {
-    if (document.body.classList.contains('showing')) idleVideo.pause();
+    if (document.body.classList.contains('showing')) activeIdle().pause();
   }, FADE_MS);
 }
 
