@@ -7,11 +7,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Two players take turns: one plays, the other loads the next random idle clip -->
-  <div id="idle">
-    <video class="idle-clip active" muted playsinline preload="auto"></video>
-    <video class="idle-clip" muted playsinline preload="auto"></video>
-  </div>
+  <video id="idle" src="idle/idle.mp4" autoplay muted loop playsinline></video>
   <div id="stage">
     <img id="animal" alt="">
     <video id="video" autoplay playsinline></video>

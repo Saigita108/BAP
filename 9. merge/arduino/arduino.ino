@@ -20,12 +20,15 @@
 #define BUTTON_PIN 10
 #define BUTTON_DEBOUNCE_MS 1000 // ignore extra presses within 1 second
 // Gyroscope (MPU6050) on the klep, on its own I2C bus
-#define GYRO_SDA_PIN 11
+#define GYRO_SDA_PIN 13
 #define GYRO_SCL_PIN 12
 #define GYRO_CHECK_MS 50
-#define CLOSED_ANGLE 30 // klep counts as closed when tilted more than this
-#define OPEN_ANGLE 15   // ...and as open again when back under this
-#define KLEP_STABLE_MS 100
+// Any big movement of the klep counts, in any direction:
+#define MOVE_ANGLE 25     // tilted more than this (degrees) away from where it was resting...
+#define MOVE_SPEED 120    // ...or turned faster than this (degrees per second)
+#define STILL_SPEED 15    // slower than this = the klep is not moving
+#define SETTLE_MS 500     // still this long = the klep is resting in its new position
+#define NO_ERROR_AFTER_ANIMAL_MS 15000 // movements right after an animal (e.g. opening the klep again) give no error
 #define GYRO_RETRY_MS 3000 // gyroscope not found: try again this often
 // RGB LED strip pins
 #define RED_PIN 39
@@ -42,9 +45,10 @@ Adafruit_MPU6050 mpu;
 bool gyroOk = false;
 unsigned long lastGyroCheck = 0;
 unsigned long lastGyroRetry = 0;
-float openX, openY, openZ; // direction of gravity while the klep is open
-bool klepClosed = false;
-unsigned long klepChangeSince = 0;
+float restX, restY, restZ; // direction of gravity while the klep is resting
+bool klepMoving = false;
+unsigned long stillSince = 0;
+unsigned long lastAnimalShown = 0;
 
 // The last book scanned while the klep is open: its animal is shown once the klep closes.
 // Scanning another book before closing replaces it, so only the LAST book counts.
@@ -199,33 +203,40 @@ void readDisplay()
 
 // ---------- Gyroscope: is the klep open or closed? ----------
 
-// Angle between gravity now and gravity while the klep was open
+// Angle between gravity now and gravity while the klep was resting (any direction)
 float klepAngle(sensors_event_t &a)
 {
   float x = a.acceleration.x, y = a.acceleration.y, z = a.acceleration.z;
-  float length = sqrt(x * x + y * y + z * z) * sqrt(openX * openX + openY * openY + openZ * openZ);
+  float length = sqrt(x * x + y * y + z * z) * sqrt(restX * restX + restY * restY + restZ * restZ);
   if (length < 0.01)
     return 0;
-  float cosAngle = (x * openX + y * openY + z * openZ) / length;
+  float cosAngle = (x * restX + y * restY + z * restZ) / length;
   return acos(constrain(cosAngle, -1.0, 1.0)) * 180.0 / PI;
 }
 
-// At startup the klep is open: remember that position
-void calibrateOpen()
+// How fast the klep is turning, in degrees per second (any axis)
+float klepSpeed(sensors_event_t &g)
 {
-  openX = openY = openZ = 0;
+  float x = g.gyro.x, y = g.gyro.y, z = g.gyro.z;
+  return sqrt(x * x + y * y + z * z) * 180.0 / PI;
+}
+
+// Remember the position the klep is resting in now
+void calibrateRest()
+{
+  restX = restY = restZ = 0;
   for (int i = 0; i < 20; i++)
   {
     sensors_event_t a, g, temp;
     mpu.getEvent(&a, &g, &temp);
-    openX += a.acceleration.x;
-    openY += a.acceleration.y;
-    openZ += a.acceleration.z;
+    restX += a.acceleration.x;
+    restY += a.acceleration.y;
+    restZ += a.acceleration.z;
     delay(10);
   }
-  openX /= 20;
-  openY /= 20;
-  openZ /= 20;
+  restX /= 20;
+  restY /= 20;
+  restZ /= 20;
 }
 
 // Connect to the gyroscope and remember the open position of the klep
@@ -237,9 +248,9 @@ bool startGyro()
   mpu.setGyroRange(MPU6050_RANGE_500_DEG);
   mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
   delay(100);
-  calibrateOpen();
-  klepClosed = false;
-  klepChangeSince = 0;
+  calibrateRest();
+  klepMoving = false;
+  stillSince = 0;
   return true;
 }
 
@@ -253,7 +264,7 @@ void checkGyro()
       return;
     lastGyroRetry = millis();
     gyroOk = startGyro();
-    Serial.println(gyroOk ? "MPU6050 connected! Klep open position saved."
+    Serial.println(gyroOk ? "MPU6050 connected! Klep resting position saved."
                           : "MPU6050 not found! Check SDA=11, SCL=12, VCC and GND. No animals until it works.");
     return;
   }
@@ -263,33 +274,53 @@ void checkGyro()
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
   float angle = klepAngle(a);
-  bool closedNow = klepClosed ? angle > OPEN_ANGLE : angle > CLOSED_ANGLE;
-  if (closedNow == klepClosed)
+  float speed = klepSpeed(g);
+
+  if (klepMoving)
   {
-    klepChangeSince = 0;
+    // Wait until the klep is still again, then remember its new resting position
+    if (speed > STILL_SPEED)
+    {
+      stillSince = 0;
+      return;
+    }
+    if (stillSince == 0)
+      stillSince = millis();
+    if (millis() - stillSince < SETTLE_MS)
+      return;
+    restX = a.acceleration.x;
+    restY = a.acceleration.y;
+    restZ = a.acceleration.z;
+    klepMoving = false;
+    Serial.println("KLEP:still");
     return;
   }
-  if (klepChangeSince == 0)
-  {
-    klepChangeSince = millis();
+
+  // Not a big movement: nothing happens
+  if (angle < MOVE_ANGLE && speed < MOVE_SPEED)
     return;
-  }
-  if (millis() - klepChangeSince < KLEP_STABLE_MS)
-    return;
-  klepChangeSince = 0;
-  klepClosed = closedNow;
-  Serial.print(klepClosed ? "KLEP:closed " : "KLEP:open ");
+
+  // Big movement (any direction): show the animal of the last book that was scanned
+  klepMoving = true;
+  stillSince = 0;
+  Serial.print("KLEP:moved ");
   Serial.print(angle, 0);
-  Serial.println(" degrees");
-  if (!klepClosed)
+  Serial.print(" degrees, ");
+  Serial.print(speed, 0);
+  Serial.println(" degrees/s");
+  if (showPending() == 1)
+  {
+    lastAnimalShown = millis();
     return;
-  // Klep closed: show the animal of the last book that was scanned.
-  // No (new) magic book scanned? Then the phone shows the error screen.
-  if (showPending() == 0 && !allAnimalsFree())
+  }
+  // No (new) magic book scanned? Then the phone shows the error screen,
+  // unless an animal was just shown (e.g. the klep is being opened again).
+  if (!allAnimalsFree() &&
+      (lastAnimalShown == 0 || millis() - lastAnimalShown > NO_ERROR_AFTER_ANIMAL_MS))
   {
     errorShowing = true;
     errorSince = millis();
-    Serial.println("Klep closed without a magic book");
+    Serial.println("Klep moved without a magic book");
   }
 }
 
@@ -437,7 +468,7 @@ void setup()
   Serial.println("Starting MPU6050...");
   gyroOk = startGyro();
   lastGyroRetry = millis();
-  Serial.println(gyroOk ? "MPU6050 connected! Klep open position saved."
+  Serial.println(gyroOk ? "MPU6050 connected! Klep resting position saved."
                         : "MPU6050 not found! Check SDA=11, SCL=12, VCC and GND. No animals until it works.");
 
   // Watchdog: reboot the board if loop() ever stops running

@@ -26,21 +26,11 @@ body {
 #idle {
   position: fixed;
   inset: 0;
-  background: #000;
-}
-
-.idle-clip {
-  position: absolute;
-  inset: 0;
   width: 100vw;
   height: 100vh;
   object-fit: contain;
-  opacity: 0;
+  background: #000;
   transform: translateX(calc(var(--shift) * var(--mirror)));
-}
-
-.idle-clip.active {
-  opacity: 1;
 }
 
 #stage {
