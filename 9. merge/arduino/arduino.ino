@@ -30,6 +30,7 @@
 #define RED_PIN 39
 #define GREEN_PIN 40
 #define BLUE_PIN 41
+#define BRIGHTNESS 50
 #define ERROR_SHOW_MS 8000
 
 Adafruit_PN532 nfc(PN532_IRQ, PN532_RESET, &Wire);
@@ -256,9 +257,9 @@ bool errorActive()
 
 void setColor(int red, int green, int blue)
 {
-  analogWrite(RED_PIN, red);
-  analogWrite(GREEN_PIN, green);
-  analogWrite(BLUE_PIN, blue);
+  analogWrite(RED_PIN, red * BRIGHTNESS / 100);
+  analogWrite(GREEN_PIN, green * BRIGHTNESS / 100);
+  analogWrite(BLUE_PIN, blue * BRIGHTNESS / 100);
 }
 
 struct AnimalColor
