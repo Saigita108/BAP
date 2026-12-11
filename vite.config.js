@@ -50,8 +50,12 @@ function boardRelay() {
       port.on('error', () => setConnected(false));
       port.pipe(new ReadlineParser({ delimiter: '\n' })).on('data', raw => {
         const line = raw.trim();
-        // Only lines starting with "ANIMAL:" are animals
-        if (!line.startsWith('ANIMAL:')) return;
+        // Only lines starting with "ANIMAL:" are animals; print the rest
+        // (klep open/closed, book scanned, gyroscope status) to help testing
+        if (!line.startsWith('ANIMAL:')) {
+          if (line) console.log('[board]', line);
+          return;
+        }
         const animal = line.slice('ANIMAL:'.length).trim();
         if (animal) {
           console.log('[board] tag:', animal);
