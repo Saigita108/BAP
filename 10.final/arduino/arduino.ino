@@ -59,7 +59,7 @@ bool errorShowing = false;
 unsigned long errorSince = 0;
 
 #define MAX_TAGS 100
-#define WIN_COUNT 5 // this many magic books found = win
+#define WIN_COUNT 5
 uint8_t savedUids[MAX_TAGS][7];
 uint8_t savedUidLengths[MAX_TAGS];
 int savedCount = 0;
