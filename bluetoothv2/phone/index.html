@@ -7,8 +7,17 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <!-- Connect: tap once to connect to the installation over Bluetooth -->
+    <main class="screen is-shown" data-screen="connect">
+        <section class="prompt">
+            <h1>Welkom bij Boektopia!</h1>
+            <button class="connect-button js-connect">Verbinden</button>
+            <p class="prompt__hint js-connect-hint">Tik op de knop en kies "Boektopia"</p>
+        </section>
+    </main>
+
     <!-- Idle: the big screen plays the idle animation -->
-    <main class="screen is-shown" data-screen="idle">
+    <main class="screen" data-screen="idle">
         <header class="progress">
             <div class="progress__labels">
                 <span class="progress__found"><span class="js-count">0</span> van de 5 gevonden</span>

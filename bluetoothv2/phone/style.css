@@ -1,4 +1,4 @@
-/* The phone has no internet on the ESP32 Wi-Fi, so the font comes from the ESP32 too */
+/* The font comes with the page, so it also works without Google Fonts */
 @font-face {
     font-family: "Arima";
     src: url("assets/arima.woff2") format("woff2");
@@ -160,6 +160,27 @@ body::before {
     height: min(28vh, 18vw);
     width: auto;
     transform: rotate(24deg);
+}
+
+/* connect */
+.connect-button {
+    font: inherit;
+    font-size: min(7vh, 4.5vw);
+    font-weight: 600;
+    color: #fbf3e6;
+    background: #665ba0;
+    border: max(2px, 0.5vh) solid #6f5fb5;
+    border-radius: min(3vh, 2vw);
+    padding: 0.4em 1.6em;
+    cursor: pointer;
+}
+
+.connect-button:active {
+    transform: scale(0.97);
+}
+
+.connect-button:disabled {
+    opacity: 0.6;
 }
 
 /* ---------- Active ---------- */

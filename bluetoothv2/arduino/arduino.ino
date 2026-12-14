@@ -4,10 +4,10 @@
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
 #include <esp_task_wdt.h>
-#include <WiFi.h>
-#include <WebServer.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLE2902.h>
 #include <esp_log.h>
-#include "phone_page.h"
 
 #define SDA_PIN 8
 #define SCL_PIN 9
@@ -50,9 +50,14 @@ String pendingAnimal = "";
 uint8_t pendingUid[7];
 uint8_t pendingUidLength = 0;
 
-const char *wifiName = "Boektopia-Animals";
-const char *wifiPassword = "Boektopia2026";
-WebServer server(80);
+// Bluetooth (BLE): the phone page connects to "Boektopia" and gets the state
+// as text "count,busy,full,error", e.g. "3,1,0,0", every time it changes.
+// These UUIDs must be the same in phone/script.js
+#define BLE_NAME "Boektopia"
+#define SERVICE_UUID "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+#define STATE_UUID "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+BLECharacteristic *stateCharacteristic = nullptr;
+String stateSent = "";
 unsigned long animalScans = 0;
 
 bool errorShowing = false;
@@ -302,28 +307,60 @@ void updateLights()
   setColor(UNKNOWN_COLOR);
 }
 
+String currentState()
+{
+  return String(animalScans) +
+         (displayBusy ? ",1" : ",0") +
+         (allAnimalsFree() ? ",1" : ",0") +
+         (errorActive() ? ",1" : ",0");
+}
+
+// Send the state to every connected phone, only when it changed
 void sendState()
 {
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "text/plain",
-              String(animalScans) +
-                  (displayBusy ? ",1" : ",0") +
-                  (allAnimalsFree() ? ",1" : ",0") +
-                  (errorActive() ? ",1" : ",0"));
+  if (!stateCharacteristic)
+    return;
+  String state = currentState();
+  if (state == stateSent)
+    return;
+  stateSent = state;
+  stateCharacteristic->setValue(state.c_str());
+  stateCharacteristic->notify();
 }
 
-void sendPhonePage()
+// Keep advertising, so more phones can connect and a phone can reconnect
+class PhoneCallbacks : public BLEServerCallbacks
 {
-  server.sendHeader("Content-Encoding", "gzip");
-  server.sendHeader("Cache-Control", "no-store");
-  server.send_P(200, "text/html", (const char *)PHONE_PAGE, PHONE_PAGE_LEN);
-}
+  void onConnect(BLEServer *server) override
+  {
+    Serial.println("Phone connected");
+    BLEDevice::startAdvertising();
+  }
+  void onDisconnect(BLEServer *server) override
+  {
+    Serial.println("Phone disconnected");
+    BLEDevice::startAdvertising();
+  }
+};
 
-void setupPhonePages()
+void startBluetooth()
 {
-  server.on("/", sendPhonePage);
-  server.on("/state", sendState);
-  server.onNotFound(sendPhonePage);
+  BLEDevice::init(BLE_NAME);
+  BLEServer *bleServer = BLEDevice::createServer();
+  bleServer->setCallbacks(new PhoneCallbacks());
+  BLEService *service = bleServer->createService(SERVICE_UUID);
+  stateCharacteristic = service->createCharacteristic(
+      STATE_UUID,
+      BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  stateCharacteristic->addDescriptor(new BLE2902());
+  stateSent = currentState();
+  stateCharacteristic->setValue(stateSent.c_str());
+  service->start();
+  BLEAdvertising *advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(SERVICE_UUID);
+  advertising->setScanResponse(true);
+  BLEDevice::startAdvertising();
+  Serial.println("Bluetooth started as \"" BLE_NAME "\"");
 }
 
 void waitAndServe(unsigned long ms)
@@ -331,11 +368,11 @@ void waitAndServe(unsigned long ms)
   unsigned long start = millis();
   while (millis() - start < ms)
   {
-    server.handleClient();
     readDisplay();
     checkButton();
     checkGyro();
     updateLights();
+    sendState();
     delay(2);
   }
 }
@@ -362,19 +399,7 @@ void setup()
   pinMode(BLUE_PIN, OUTPUT);
   updateLights();
 
-  WiFi.mode(WIFI_AP);
-  if (WiFi.softAP(wifiName, wifiPassword))
-  {
-    Serial.println("Wi-Fi started!");
-    Serial.print("IP address: ");
-    Serial.println(WiFi.softAPIP());
-  }
-  else
-  {
-    Serial.println("Wi-Fi failed!");
-  }
-  setupPhonePages();
-  server.begin();
+  startBluetooth();
 
   Wire.begin(SDA_PIN, SCL_PIN);
 
@@ -402,11 +427,11 @@ void setup()
 void loop()
 {
   esp_task_wdt_reset();
-  server.handleClient();
   readDisplay();
   checkButton();
   checkGyro();
   updateLights();
+  sendState();
   uint8_t uid[7];
   uint8_t uidLength = 0;
   if (!nfc.readPassiveTargetID(
