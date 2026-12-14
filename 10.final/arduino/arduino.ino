@@ -59,13 +59,14 @@ bool errorShowing = false;
 unsigned long errorSince = 0;
 
 #define MAX_TAGS 100
+#define WIN_COUNT 5 // this many magic books found = win
 uint8_t savedUids[MAX_TAGS][7];
 uint8_t savedUidLengths[MAX_TAGS];
 int savedCount = 0;
 
 bool allAnimalsFree()
 {
-  return savedCount >= MAX_TAGS;
+  return savedCount >= WIN_COUNT;
 }
 
 bool isSaved(uint8_t *uid, uint8_t uidLength)
@@ -120,6 +121,8 @@ int showPending()
   Serial.println(pendingAnimal);
   animalScans++;
   errorShowing = false;
+  if (allAnimalsFree())
+    Serial.println("WIN"); // the display plays the win animation after this animal
   return 1;
 }
 

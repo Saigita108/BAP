@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 // The laptop talks to the ESP32 over USB and passes the animals on to every
 // screen that opens the display page (laptop, iPad, ...) over Wi-Fi.
 //   GET  /board/status  -> "connected" or "disconnected"
-//   GET  /board/events  -> live stream: "animal" and "status" events
+//   GET  /board/events  -> live stream: "animal", "win" and "status" events
 //   POST /board/send    -> body "busy", "idle" or "reset", forwarded to the ESP32
 // Pick a port by hand with: BOARD_PORT=/dev/tty.usbmodem1101 npm run display
 function boardRelay() {
@@ -50,6 +50,11 @@ function boardRelay() {
       port.on('error', () => setConnected(false));
       port.pipe(new ReadlineParser({ delimiter: '\n' })).on('data', raw => {
         const line = raw.trim();
+        if (line === 'WIN') { // all books found
+          console.log('[board] win!');
+          broadcast('win', 'win');
+          return;
+        }
         // Only lines starting with "ANIMAL:" are animals; print the rest
         // (klep open/closed, book scanned, gyroscope status) to help testing
         if (!line.startsWith('ANIMAL:')) {

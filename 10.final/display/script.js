@@ -17,6 +17,8 @@ music.loop = true;
 music.volume = 1; // 0 = silent, 1 = full
 const magic = new Audio('sounds/magic-SE.mp3');
 magic.volume = 1;
+const winSound = new Audio('sounds/win.wav'); // plays with the win animation
+winSound.volume = 1;
 
 // Browsers only allow sound after someone has clicked or pressed a key on the page.
 // Try right away; if that's blocked, start the music on the first click or key press.
@@ -30,6 +32,19 @@ document.addEventListener('keydown', startMusic);
 function playMagic() {
   magic.currentTime = 0; // start from the beginning, also if it was still playing
   magic.play().catch(() => {});
+}
+
+function playWin() {
+  winSound.currentTime = 0;
+  winSound.play().catch(() => {});
+}
+
+// All books found (the board sends "WIN" right after the last animal):
+// play animals/win.mp4 once that last animal is done
+const WIN = '__win__';
+function showWin() {
+  console.log('All books found: win!');
+  showAnimal(WIN); // waits in the queue while the last animal is still playing
 }
 
 // Idle animation: idle.mp4 loops while nobody scans a tag
@@ -132,9 +147,10 @@ async function showAnimal(text) {
     return;
   }
   busy = true;
+  const isWin = text === WIN;
   current = slug(text);
   tellBoard('busy:' + current); // the board picks the LED colour for this animal
-  const media = await findMedia(text);
+  const media = isWin ? { src: `${FOLDER}/win.mp4`, kind: 'video' } : await findMedia(text);
   clearTimeout(idleTimer);
   // No video: go back to the waiting screen after SHOW_SECONDS
   if (!media || media.kind !== 'video') {
@@ -157,7 +173,8 @@ async function showAnimal(text) {
   }
   // Soft crossfade from the idle animation to the animal
   document.body.classList.add('showing');
-  playMagic();
+  if (isWin) playWin();
+  else playMagic();
   // Once the animal covers the screen, pause the idle video to save the laptop some work
   clearTimeout(pauseTimer);
   pauseTimer = setTimeout(() => {
@@ -197,6 +214,7 @@ async function readLoop(port) {
       buffer = lines.pop();
       for (const raw of lines) {
         const line = raw.trim();
+        if (line === 'WIN') { showWin(); continue; }
         // Only lines starting with "ANIMAL:" are animals; ignore everything
         // else the board prints (Wi-Fi messages, startup text, ...)
         if (!line.startsWith('ANIMAL:')) continue;
@@ -247,6 +265,7 @@ function useRelay() {
     console.log('Tag:', e.data);
     showAnimal(e.data);
   });
+  events.addEventListener('win', showWin);
   events.addEventListener('status', e => {
     const ok = e.data === 'connected';
     document.body.classList.toggle('connected', ok);

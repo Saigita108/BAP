@@ -1,14 +1,14 @@
 // Which screen the phone shows:
 //   active     the counter just went up: 5 seconds. First the old number for
 //              2 seconds, then "ping" to the new number
-//   win        all 100 animals are free (after "active")
+//   win        all 5 books are found (after "active")
 //   error-book the klep closed without a magic book (the ESP32 keeps it 8 seconds)
 //   waiting    the animal is playing on the big screen
 //   idle       the big screen shows the idle animation
 //
 // Preview a screen without the ESP32: open index.html#active (or #idle, #waiting, #error-book, #win)
 
-const TOTAL = 100;
+const TOTAL = 5;
 const ACTIVE_MS = 5000;   // how long "active" stays
 const OLD_NUMBER_MS = 2000; // how long the old number shows before the ping
 const POLL_MS = 500;
