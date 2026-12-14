@@ -1,7 +1,5 @@
 :root {
   --mirror: -1;
-  /* Move the animations (idle and animal) sideways. Positive = to the right on screen.
-     (The page is mirrored, so the sign is flipped below.) */
   --shift: 0.5cm;
 }
 

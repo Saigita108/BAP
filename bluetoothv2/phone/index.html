@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Connect: tap once to connect to the installation over Bluetooth -->
     <main class="screen is-shown" data-screen="connect">
         <section class="prompt">
             <h1>Welkom bij Boektopia!</h1>
@@ -16,7 +15,6 @@
         </section>
     </main>
 
-    <!-- Idle: the big screen plays the idle animation -->
     <main class="screen" data-screen="idle">
         <header class="progress">
             <div class="progress__labels">
@@ -35,7 +33,6 @@
         </section>
     </main>
 
-    <!-- Active: a new animal was found (5 seconds) -->
     <main class="screen screen--active" data-screen="active">
         <section class="found">
             <h1>Jippie! Gevonden!</h1>
@@ -51,7 +48,6 @@
         </footer>
     </main>
 
-    <!-- Waiting: the animal is playing on the big screen -->
     <main class="screen" data-screen="waiting">
         <header class="progress">
             <div class="progress__labels">
@@ -69,7 +65,6 @@
         </section>
     </main>
 
-    <!-- Error: the klep closed without a magic book (8 seconds) -->
     <main class="screen" data-screen="error-book">
         <header class="progress">
             <div class="progress__labels">
@@ -87,7 +82,6 @@
         </section>
     </main>
 
-    <!-- Win: all 5 books are found -->
     <main class="screen" data-screen="win">
         <header class="progress">
             <div class="progress__labels">

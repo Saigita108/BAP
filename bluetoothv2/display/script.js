@@ -1,4 +1,3 @@
-// Media lookup: tag text "Kitsune" -> animals/Kitsune.png, animals/kitsune.mp4, ...
 const FOLDER = 'animals';
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'];
 const VIDEO_EXT = ['mp4', 'webm', 'mov'];
@@ -10,19 +9,16 @@ const nameEl = document.getElementById('name');
 const statusEl = document.getElementById('status');
 const stage = document.getElementById('stage');
 
-// Sound: background music loops the whole time (idle and animals),
-// the magic sound plays each time a new animal appears
 const music = new Audio('sounds/background.wav');
 music.loop = true;
-music.volume = 1; // 0 = silent, 1 = full
+music.volume = 1;
 const magic = new Audio('sounds/magic-SE.mp3');
 magic.volume = 1;
-const winSound = new Audio('sounds/win.wav'); // plays with the win animation
+const winSound = new Audio('sounds/win.wav');
 winSound.volume = 1;
 
-// Browsers only allow sound after someone has clicked or pressed a key on the page.
-// Try right away; if that's blocked, start the music on the first click or key press.
 function startMusic() {
+  if (winPlaying) return;
   music.play().catch(() => {});
 }
 startMusic();
@@ -30,53 +26,54 @@ document.addEventListener('click', startMusic);
 document.addEventListener('keydown', startMusic);
 
 function playMagic() {
-  magic.currentTime = 0; // start from the beginning, also if it was still playing
+  magic.currentTime = 0;
   magic.play().catch(() => {});
 }
 
+let winPlaying = false;
 function playWin() {
+  winPlaying = true;
+  music.pause();
   winSound.currentTime = 0;
   winSound.play().catch(() => {});
 }
 
-// All books found (the board sends "WIN" right after the last animal):
-// play animals/win.mp4 once that last animal is done
+function stopWin() {
+  if (!winPlaying) return;
+  winPlaying = false;
+  winSound.pause();
+  startMusic();
+}
+
 const WIN = '__win__';
 function showWin() {
   console.log('All books found: win!');
-  showAnimal(WIN); // waits in the queue while the last animal is still playing
+  showAnimal(WIN);
 }
 
-// Idle animation: idle.mp4 loops while nobody scans a tag
 const idleVideo = document.getElementById('idle');
 
-// How long an animal without a video stays on screen
 const SHOW_SECONDS = 10;
-const FADE_MS = 1000; // keep in sync with the #stage transition in the CSS
+const FADE_MS = 1000;
 let idleTimer = null;
 let fadeTimer = null;
 let pauseTimer = null;
-let busy = false; // true while an animal is on screen (until the idle animation is back)
-let current = ''; // the animal on screen, sent to the board for the LED colour
-// Animals scanned while another one was playing; shown one by one afterwards
+let busy = false;
+let current = '';
 const queue = [];
 
-// Tell the ESP32 whether an animal is on screen, so it only counts scans we show
-// Two ways to reach the board: through the laptop's dev server (works on
-// iPad and every screen on the Wi-Fi), or directly over Web Serial (Chrome on the laptop)
-let writer = null;  // Web Serial
-let relay = false;  // laptop dev server
+let writer = null;
+let relay = false;
 function tellBoard(state) {
   if (relay) fetch('/board/send', { method: 'POST', body: state }).catch(() => {});
   else if (writer) writer.write(new TextEncoder().encode(state + '\n')).catch(() => {});
 }
 
-// Fade the current animal out, revealing the looping idle animation again
 function resetToIdle() {
+  stopWin();
   clearTimeout(idleTimer);
   clearTimeout(fadeTimer);
   clearTimeout(pauseTimer);
-  // Another animal is waiting: go straight to it, without the idle animation in between
   if (queue.length) {
     busy = false;
     showAnimal(queue.shift());
@@ -87,12 +84,11 @@ function resetToIdle() {
   fadeTimer = setTimeout(() => {
     clearStage();
     busy = false;
-    // Someone scanned during the animation: show the next animal right away
     if (queue.length) {
       showAnimal(queue.shift());
       return;
     }
-    tellBoard('idle'); // ready for the next tag
+    tellBoard('idle');
   }, FADE_MS);
 }
 
@@ -105,17 +101,13 @@ function clearStage() {
   nameEl.textContent = '';
 }
 
-// A video plays once, then back to the waiting screen
 video.addEventListener('ended', resetToIdle);
-// If a video can't play, don't get stuck: go back to the waiting screen
 video.addEventListener('error', () => { if (video.getAttribute('src')) resetToIdle(); });
 
 function slug(text) {
   return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-// Check that the file exists and really is an image/video
-// (the dev server answers missing files with the HTML page)
 async function exists(src) {
   try {
     const res = await fetch(src, { method: 'HEAD', cache: 'no-store' });
@@ -149,10 +141,9 @@ async function showAnimal(text) {
   busy = true;
   const isWin = text === WIN;
   current = slug(text);
-  tellBoard('busy:' + current); // the board picks the LED colour for this animal
+  tellBoard('busy:' + current);
   const media = isWin ? { src: `${FOLDER}/win.mp4`, kind: 'video' } : await findMedia(text);
   clearTimeout(idleTimer);
-  // No video: go back to the waiting screen after SHOW_SECONDS
   if (!media || media.kind !== 'video') {
     idleTimer = setTimeout(resetToIdle, SHOW_SECONDS * 1000);
   }
@@ -160,7 +151,7 @@ async function showAnimal(text) {
   clearStage();
 
   if (!media) {
-    nameEl.textContent = text; // only show the name when there's no image/video
+    nameEl.textContent = text;
     console.warn(`No file found for "${text}" — add ${FOLDER}/${text.trim()}.png or .mp4`);
   } else if (media.kind === 'video') {
     video.src = media.src;
@@ -171,27 +162,21 @@ async function showAnimal(text) {
     img.alt = text;
     img.style.display = 'block';
   }
-  // Soft crossfade from the idle animation to the animal
   document.body.classList.add('showing');
   if (isWin) playWin();
   else playMagic();
-  // Once the animal covers the screen, pause the idle video to save the laptop some work
   clearTimeout(pauseTimer);
   pauseTimer = setTimeout(() => {
     if (document.body.classList.contains('showing')) idleVideo.pause();
   }, FADE_MS);
 }
 
-// Reset: empty the queue, stop the current animal and tell the ESP32 to
-// forget every scanned tag, so all animals can be shown again
 function resetAll() {
   queue.length = 0;
   resetToIdle();
   tellBoard('reset');
   console.log(relay || writer ? 'Reset: queue, tag list and counter cleared' : 'Reset: queue cleared (board not connected)');
 }
-// No buttons on screen anymore. Keyboard shortcuts instead:
-//   R = reset, C = connect the board over Web Serial (first time only), F = fullscreen
 document.addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') {
     if (confirm('Reset? The queue, the list of scanned tags and the counter will be emptied.')) resetAll();
@@ -215,8 +200,6 @@ async function readLoop(port) {
       for (const raw of lines) {
         const line = raw.trim();
         if (line === 'WIN') { showWin(); continue; }
-        // Only lines starting with "ANIMAL:" are animals; ignore everything
-        // else the board prints (Wi-Fi messages, startup text, ...)
         if (!line.startsWith('ANIMAL:')) continue;
         const animal = line.slice('ANIMAL:'.length).trim();
         if (!animal) continue;
@@ -243,7 +226,7 @@ async function open(port) {
 }
 
 document.getElementById('connect').addEventListener('click', connectBoard);
-document.getElementById('bar').addEventListener('dblclick', e => e.stopPropagation()); // don't toggle fullscreen
+document.getElementById('bar').addEventListener('dblclick', e => e.stopPropagation());
 async function connectBoard() {
   if (!('serial' in navigator)) {
     statusEl.textContent = 'Web Serial not supported — use Chrome or Edge';
@@ -256,10 +239,9 @@ async function connectBoard() {
   }
 }
 
-// Board through the laptop's dev server: animals arrive as live events
 function useRelay() {
   relay = true;
-  document.getElementById('connect').style.display = 'none'; // the laptop handles the USB
+  document.getElementById('connect').style.display = 'none';
   const events = new EventSource('/board/events');
   events.addEventListener('animal', e => {
     console.log('Tag:', e.data);
@@ -279,14 +261,12 @@ function useRelay() {
 }
 
 function useWebSerial() {
-  // Reconnect automatically to a board that was allowed before
   if ('serial' in navigator) {
     navigator.serial.getPorts().then(ports => { if (ports[0]) open(ports[0]).catch(() => {}); });
     navigator.serial.addEventListener('connect', e => open(e.target).catch(() => {}));
   }
 }
 
-// Started with "npm run display"? Then the laptop holds the board: use that.
 fetch('/board/status', { cache: 'no-store' })
   .then(res => res.ok ? res.text() : '')
   .then(text => (text === 'connected' || text === 'disconnected') ? useRelay() : useWebSerial())

@@ -8,7 +8,6 @@
 #include <BLEServer.h>
 #include <BLE2902.h>
 #include <esp_log.h>
-//trying to deploy....
 
 #define SDA_PIN 8
 #define SCL_PIN 9
@@ -51,9 +50,6 @@ String pendingAnimal = "";
 uint8_t pendingUid[7];
 uint8_t pendingUidLength = 0;
 
-// Bluetooth (BLE): the phone page connects to "Boektopia" and gets the state
-// as text "count,busy,full,error", e.g. "3,1,0,0", every time it changes.
-// These UUIDs must be the same in phone/script.js
 #define BLE_NAME "Boektopia"
 #define SERVICE_UUID "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 #define STATE_UUID "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
@@ -65,7 +61,7 @@ bool errorShowing = false;
 unsigned long errorSince = 0;
 
 #define MAX_TAGS 100
-#define WIN_COUNT 5 // this many magic books found = win
+#define WIN_COUNT 5
 uint8_t savedUids[MAX_TAGS][7];
 uint8_t savedUidLengths[MAX_TAGS];
 int savedCount = 0;
@@ -128,7 +124,7 @@ int showPending()
   animalScans++;
   errorShowing = false;
   if (allAnimalsFree())
-    Serial.println("WIN"); // the display plays the win animation after this animal
+    Serial.println("WIN");
   return 1;
 }
 
@@ -284,14 +280,21 @@ AnimalColor animalColors[] = {
 };
 #define IDLE_COLOR 255, 140, 60
 #define UNKNOWN_COLOR 255, 255, 255
+#define ERROR_COLOR 255, 0, 0
 
 String lightsShown = "-";
 void updateLights()
 {
-  String want = displayBusy ? currentAnimal : "idle";
+  bool error = errorActive() && !allAnimalsFree();
+  String want = error ? "error" : displayBusy ? currentAnimal : "idle";
   if (want == lightsShown)
     return;
   lightsShown = want;
+  if (error)
+  {
+    setColor(ERROR_COLOR);
+    return;
+  }
   if (!displayBusy)
   {
     setColor(IDLE_COLOR);
@@ -316,7 +319,6 @@ String currentState()
          (errorActive() ? ",1" : ",0");
 }
 
-// Send the state to every connected phone, only when it changed
 void sendState()
 {
   if (!stateCharacteristic)
@@ -329,7 +331,6 @@ void sendState()
   stateCharacteristic->notify();
 }
 
-// Keep advertising, so more phones can connect and a phone can reconnect
 class PhoneCallbacks : public BLEServerCallbacks
 {
   void onConnect(BLEServer *server) override
@@ -497,7 +498,15 @@ void loop()
       setPending(uid, uidLength, text);
       Serial.print("Book scanned: ");
       Serial.print(text);
-      Serial.println(", waiting for the klep to close");
+      if (klepClosed && errorActive())
+      {
+        Serial.println(", klep already closed during the error: accepted");
+        showPending();
+      }
+      else
+      {
+        Serial.println(", waiting for the klep to close");
+      }
       break;
     }
   }
