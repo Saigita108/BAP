@@ -9,17 +9,49 @@ const nameEl = document.getElementById('name');
 const statusEl = document.getElementById('status');
 const stage = document.getElementById('stage');
 
+const MUSIC_VOLUME = 1;
+const WIN_VOLUME = 1;
+const SOUND_FADE_MS = 1500;
+
 const music = new Audio('sounds/background.wav');
 music.loop = true;
-music.volume = 1;
+music.volume = MUSIC_VOLUME;
 const magic = new Audio('sounds/magic-SE.mp3');
 magic.volume = 1;
 const winSound = new Audio('sounds/win.wav');
-winSound.volume = 1;
+winSound.volume = WIN_VOLUME;
+
+const fades = new Map();
+function fadeTo(audio, target) {
+  clearInterval(fades.get(audio));
+  if (target > 0 && audio.paused) {
+    audio.volume = 0;
+    audio.play().catch(() => {});
+  }
+  const from = audio.volume;
+  const start = performance.now();
+  fades.set(audio, setInterval(() => {
+    const k = Math.min((performance.now() - start) / SOUND_FADE_MS, 1);
+    audio.volume = from + (target - from) * k;
+    if (k < 1) return;
+    clearInterval(fades.get(audio));
+    if (target === 0) audio.pause();
+  }, 30));
+}
+
+function musicBack() {
+  if (!music.paused) return;
+  fadeTo(winSound, 0);
+  fadeTo(music, MUSIC_VOLUME);
+}
+winSound.addEventListener('timeupdate', () => {
+  if (winSound.duration - winSound.currentTime < SOUND_FADE_MS / 1000) musicBack();
+});
+winSound.addEventListener('ended', musicBack);
 
 function startMusic() {
-  if (winPlaying) return;
-  music.play().catch(() => {});
+  if (!winSound.paused || !music.paused) return;
+  fadeTo(music, MUSIC_VOLUME);
 }
 startMusic();
 document.addEventListener('click', startMusic);
@@ -30,19 +62,11 @@ function playMagic() {
   magic.play().catch(() => {});
 }
 
-let winPlaying = false;
 function playWin() {
-  winPlaying = true;
-  music.pause();
-  winSound.currentTime = 0;
-  winSound.play().catch(() => {});
-}
-
-function stopWin() {
-  if (!winPlaying) return;
-  winPlaying = false;
+  fadeTo(music, 0);
   winSound.pause();
-  startMusic();
+  winSound.currentTime = 0;
+  fadeTo(winSound, WIN_VOLUME);
 }
 
 const WIN = '__win__';
@@ -70,7 +94,6 @@ function tellBoard(state) {
 }
 
 function resetToIdle() {
-  stopWin();
   clearTimeout(idleTimer);
   clearTimeout(fadeTimer);
   clearTimeout(pauseTimer);
